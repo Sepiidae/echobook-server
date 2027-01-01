@@ -379,3 +379,23 @@ def test_oversized_covers_are_refused_before_decoding() -> None:
     assert covers.size_of(big) is None
     assert covers.thumbnail(big) is None
     assert covers.size_of(_png_header(100, 50)) == (100, 50)
+
+
+# -- following jobs one started ------------------------------------------------------------------
+
+
+def test_the_approver_and_the_editor_can_follow_their_jobs(world: World) -> None:
+    world.share("cat", "write")
+    item = world.upload([("a.epub", b.epub3())])  # ann uploads
+    world.wait(item, "needs_review")
+    approved = world.approve(item, who="cat")  # cat approves
+    assert approved.status_code == 200, approved.text
+    done = world.wait(item, "done")  # the uploader follows the item
+    assert world.wait_job(done["job_id"], who="cat")["status"] == "done"  # the approver the job
+    book = done["book_id"]
+    edited = world.client.patch(
+        f"/api/v1/books/{book}", headers=world.h("cat"), json={"title": "Another Title"}
+    )
+    assert edited.status_code == 200, edited.text
+    move = edited.json()["move_job_id"]
+    assert move and world.wait_job(move, who="cat")["status"] == "done"

@@ -404,10 +404,12 @@ async def approve(
     if _rowcount(done) != 1:
         await session.refresh(item)
         raise Conflict(f"the item is {item.status}, not waiting for review")
+    # The approver owns the organise job, so they can follow (and retry) it; the uploader sees
+    # its progress on the item.
     job = await jobs.enqueue(
         session,
         ORGANIZE,
-        item.uploader_id,
+        user.id,
         {"item_id": str(item.id)},
         repo_id=item.repo_id,
         message=f"Organise {item.name}",

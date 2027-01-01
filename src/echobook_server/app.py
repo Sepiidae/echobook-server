@@ -75,7 +75,6 @@ def create_app(settings: Settings | None = None, registry: Registry | None = Non
         app.state.issuer = None
         app.state.worker = None
         app.state.backup_scheduler = None
-        backup_service.install(settings, box)
         cleanup = None
         if await migrate.current_revision(engine) == migrate.head_revision():
             async with maker() as session:

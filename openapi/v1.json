@@ -4887,7 +4887,7 @@
     },
     "/api/v1/ingest/{item_id}/reject": {
       "post": {
-        "description": "Reject an item waiting for review, or abandon an upload or a failed item. Its staged\nfiles are deleted.",
+        "description": "Reject an item waiting for review, or abandon an upload, a failed item, or one whose job\nwas cancelled. Anything its organise job had already put in the library is taken back, and\nits staged files are deleted. A rejected item's job can't be retried.",
         "operationId": "reject_api_v1_ingest__item_id__reject_post",
         "parameters": [
           {

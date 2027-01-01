@@ -65,8 +65,8 @@ class DestinationError(BackupError):
 
 @dataclass
 class Runtime:
-    """What the `backup` job needs from the server: set by the app and `echobook worker` at
-    start-up (the job queue passes handlers only their job)."""
+    """What the `backup` job needs from the server: the worker's resources, or what `install`
+    set for a worker started without them."""
 
     settings: Settings
     box: SecretBox
@@ -80,7 +80,13 @@ def install(settings: Settings, box: SecretBox) -> None:
     _runtime = Runtime(settings, box)
 
 
-def runtime() -> Runtime:
+def runtime(ctx: JobContext | None = None) -> Runtime:
+    """The worker's resources when it has them (the app and `echobook worker` pass settings and
+    the key box to every job), else what `install` set."""
+    if ctx is not None:
+        settings, box = ctx.resources.get("settings"), ctx.resources.get("box")
+        if isinstance(settings, Settings) and isinstance(box, SecretBox):
+            return Runtime(settings, box)
     if _runtime is None:
         raise JobFailed("backups aren't set up in this process")
     return _runtime
@@ -301,7 +307,7 @@ def _engine(ctx: JobContext) -> AsyncEngine:
 
 @default_registry.handler(KIND, concurrency=1)
 async def run_backup(ctx: JobContext) -> dict[str, Any]:
-    rt = runtime()
+    rt = runtime(ctx)
     name = str(ctx.params["name"])
     if not NAME_RE.fullmatch(name):
         raise JobFailed("not a backup file name")
