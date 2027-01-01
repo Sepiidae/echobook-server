@@ -12,7 +12,7 @@ class Settings(BaseSettings):
 
     data_dir: Path = Path("./data")
     # SQLite by default. PostgreSQL and MariaDB are supported through the same migrations;
-    # move between them with `echobook backup` + `echobook restore --database <url>`.
+    # move between them with `echobook db migrate --to <url>`.
     database_url: str = ""
     # SQLite journal mode. WAL is faster, but needs shared memory that network filesystems (NFS,
     # SMB) don't provide: use "delete" when the data directory is on one. The Helm chart does.
@@ -51,6 +51,9 @@ class Settings(BaseSettings):
     # Per-kind limits on jobs running at once across the whole server, overriding each kind's
     # default, as JSON: ECHOBOOK_JOB_LIMITS='{"tts": 1}'.
     job_limits: dict[str, int] = Field(default_factory=dict)
+    # How often each server process checks whether the daily backup is due (the schedule itself
+    # is set by admins: GET/PUT /api/v1/backups/schedule).
+    backup_schedule_poll_seconds: float = Field(default=60, gt=0)
 
     def resolved_database_url(self) -> str:
         if self.database_url:

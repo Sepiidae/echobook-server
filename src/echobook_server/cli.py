@@ -21,8 +21,42 @@ def main(argv: list[str] | None = None) -> int:
     worker.add_argument("--slots", type=int, help="jobs to run at once (default: ECHOBOOK_WORKERS)")
     mig = sub.add_parser("migrate", help="bring the database schema up to date")
     mig.add_argument("--revision", default="head", help="target revision (default: head)")
-    backup = sub.add_parser("backup", help="snapshot the database (SQLite only until M4)")
+    backup = sub.add_parser(
+        "backup",
+        help="portable backups: create, restore, list, verify",
+        description="Without a subcommand: a quick SQLite file snapshot (the pre-upgrade one).",
+    )
     backup.add_argument("--reason", default="manual", help="label for the snapshot file name")
+    backup_sub = backup.add_subparsers(dest="backup_command")
+    create_backup = backup_sub.add_parser("create", help="write a portable backup")
+    create_backup.add_argument(
+        "--sections",
+        help="comma-separated: users, orgs, storage, library, jobs, settings "
+        "(default: all but jobs; sections these depend on are added)",
+    )
+    create_backup.add_argument(
+        "--out", help="a .zip file or a directory (default: <data dir>/backups)"
+    )
+    restore_backup = backup_sub.add_parser("restore", help="restore a portable backup")
+    restore_backup.add_argument("file")
+    restore_backup.add_argument(
+        "--force", action="store_true", help="snapshot and wipe a database that isn't empty"
+    )
+    restore_backup.add_argument("--database", help="restore into this database URL instead")
+    restore_backup.add_argument(
+        "--old-secret-key-file",
+        help="file holding the secret key the backup was made with, to re-seal its secrets "
+        "under this server's key",
+    )
+    backup_sub.add_parser("list", help="list backups in the scheduled backups' destination")
+    verify_backup = backup_sub.add_parser("verify", help="check a backup's checksums")
+    verify_backup.add_argument("file")
+    db = sub.add_parser("db", help="database tools")
+    db_sub = db.add_subparsers(dest="db_command", required=True)
+    db_migrate = db_sub.add_parser(
+        "migrate", help="copy everything into another database (SQLite, PostgreSQL, MariaDB)"
+    )
+    db_migrate.add_argument("--to", required=True, help="the target database URL")
     admin = sub.add_parser("admin", help="manage administrators")
     admin_sub = admin.add_subparsers(dest="admin_command", required=True)
     create = admin_sub.add_parser("create", help="create an administrator account")
@@ -46,6 +80,16 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "worker":
         return asyncio.run(_worker(settings, args.slots))
+
+    if args.command == "backup" and args.backup_command is not None:
+        from .backup import cli as backup_cli
+
+        return asyncio.run(backup_cli.run(settings, args))
+
+    if args.command == "db":
+        from .backup import cli as backup_cli
+
+        return asyncio.run(backup_cli.db_migrate(settings, args.to))
 
     if args.command == "backup":
         from .backup.snapshot import snapshot_sqlite
@@ -122,8 +166,15 @@ async def _worker(settings: Settings, slots: int | None) -> int:
         if await migrate.current_revision(engine) != migrate.head_revision():
             print("the database schema is out of date: run `echobook migrate`", file=sys.stderr)
             return 1
+        from .backup import service as backup_service
+        from .security.crypto import SecretBox, load_master_key
+
+        secret = settings.secret_key.get_secret_value() if settings.secret_key else None
+        backup_service.install(settings, SecretBox(load_master_key(secret, settings.data_dir)))
+        maker = make_sessionmaker(engine)
+        scheduler = backup_service.Scheduler(maker, settings.backup_schedule_poll_seconds)
         worker = Worker(
-            make_sessionmaker(engine),
+            maker,
             default_registry,
             slots=slots,
             lease_seconds=settings.job_lease_seconds,
@@ -139,9 +190,11 @@ async def _worker(settings: Settings, slots: int | None) -> int:
         kinds = ", ".join(default_registry.names()) or "none yet"
         print(f"worker {worker.id}: {slots} slots; job kinds: {kinds}", flush=True)
         worker.start()
+        scheduler.start()
         try:
             await stop.wait()
         finally:
+            await scheduler.stop()
             await worker.stop()  # running jobs go back to the queue for another worker
     finally:
         await engine.dispose()

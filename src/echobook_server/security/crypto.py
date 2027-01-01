@@ -24,6 +24,10 @@ class SecretBox:
             raise ValueError("the secret key must be at least 32 bytes")
         hkdf = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=b"echobook-secretbox-v1")
         self._aead = AESGCM(hkdf.derive(master_key))
+        # Names the key without revealing it (a separate one-way derivation), so a backup can say
+        # which key its sealed values need.
+        hkdf = HKDF(algorithm=hashes.SHA256(), length=16, salt=None, info=b"echobook-key-id-v1")
+        self.fingerprint = hkdf.derive(master_key).hex()
 
     def seal(self, plaintext: bytes, purpose: str) -> str:
         nonce = os.urandom(12)
