@@ -7,6 +7,7 @@ import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 import pyotp
@@ -15,12 +16,24 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from echobook_server import migrate
+from echobook_server.config import Settings
 from echobook_server.db import make_engine, make_sessionmaker
+from echobook_server.ingest import staging
 from echobook_server.jobs import JobContext, Registry, Worker
-from echobook_server.models import Job, JobStatus, User
+from echobook_server.library.metadata import BookMetadata
+from echobook_server.models import (
+    IngestItem,
+    IngestStatus,
+    Job,
+    JobStatus,
+    StorageKind,
+    StorageLocation,
+    User,
+)
 from echobook_server.security.crypto import SecretBox
 from echobook_server.security.tokens import TokenIssuer
-from echobook_server.services import auth, jobs
+from echobook_server.services import auth, ingest, jobs, repos
+from echobook_server.services.auth import Conflict
 
 PASSWORD = "correct horse battery"
 BOX = SecretBox(b"k" * 32)
@@ -310,3 +323,107 @@ def test_cancel_racing_a_claim_is_never_lost(database_url: str) -> None:
     for outcome in asyncio.run(run()):
         # Cancelled before the claim, or claimed and told to stop at its next checkpoint.
         assert outcome in (("cancelled", None), ("running", "cancel"))
+
+
+async def _ingest_world(
+    maker: async_sessionmaker[AsyncSession], root: Path
+) -> tuple[uuid.UUID, uuid.UUID]:
+    """A user with a repo on a filesystem location they own. Returns (user id, repo id)."""
+    uid = await _user(maker, "alice")
+    async with maker() as session:
+        user = await session.get(User, uid)
+        assert user is not None
+        location = StorageLocation(
+            name="Shelf", kind=StorageKind.FS, config={"root": str(root)}, owner_user_id=uid
+        )
+        location.healthy = True
+        session.add(location)
+        await session.flush()
+        repo = await repos.create_repo(session, BOX, user, "Fiction", location.id)
+        await session.commit()
+        return uid, repo.id
+
+
+def test_racing_approvers_make_one_book(database_url: str, tmp_path: Path) -> None:
+    """Two reviewers approve the same item at once: one wins, the other gets Conflict, and only
+    one organise job (so one book) comes of it."""
+
+    async def run() -> tuple[list[str], int, str]:
+        async with world(database_url) as (maker, _):
+            uid, repo_id = await _ingest_world(maker, tmp_path / "shelf")
+            async with maker() as session:
+                item = IngestItem(
+                    repo_id=repo_id,
+                    uploader_id=uid,
+                    status=IngestStatus.NEEDS_REVIEW,
+                    name="book.epub",
+                    staging_path="x",
+                    total_size=10,
+                    proposed=BookMetadata(title="A Book").model_dump(mode="json"),
+                )
+                session.add(item)
+                await session.commit()
+
+            async def approve() -> str:
+                async with maker() as session:
+                    user = await session.get(User, uid)
+                    assert user is not None
+                    try:
+                        await ingest.approve(session, user, item.id)
+                        return "approved"
+                    except Conflict:
+                        return "conflict"
+                    finally:
+                        await session.commit()
+
+            outcomes = await _all(6, approve)
+            async with maker() as session:
+                organise_jobs = len(
+                    (await session.scalars(select(Job.id).where(Job.kind == ingest.ORGANIZE))).all()
+                )
+                fresh = await session.get(IngestItem, item.id)
+                assert fresh is not None
+                return outcomes, organise_jobs, fresh.status
+
+    outcomes, organise_jobs, status = asyncio.run(run())
+    assert outcomes.count("approved") == 1 and outcomes.count("conflict") == 5
+    assert organise_jobs == 1 and status == "approved"
+
+
+def test_racing_chunks_at_one_offset_write_once(database_url: str, tmp_path: Path) -> None:
+    """A client retrying a chunk while the first try is still in flight: exactly one write
+    lands, the other is told where the upload continues, and the bytes are whole."""
+
+    async def run() -> tuple[list[str], bytes, int]:
+        async with world(database_url) as (maker, _):
+            uid, repo_id = await _ingest_world(maker, tmp_path / "shelf")
+            settings = Settings(data_dir=tmp_path, _env_file=None)  # type: ignore[call-arg]
+            async with maker() as session:
+                user = await session.get(User, uid)
+                assert user is not None
+                item = await ingest.create_upload(
+                    session, settings, user, repo_id, "a.epub", [("a.epub", 8)]
+                )
+                await session.commit()
+
+            async def send(data: bytes) -> str:
+                async with maker() as session:
+                    user = await session.get(User, uid)
+                    assert user is not None
+                    try:
+                        await ingest.write_chunk(session, settings, user, item.id, 0, 0, data)
+                        await session.commit()
+                        return "written"
+                    except ingest.OffsetMismatch:
+                        await session.rollback()
+                        return "moved on"
+
+            outcomes = await asyncio.gather(*(send(bytes([65 + i]) * 4) for i in range(4)))
+            path = staging.file_path(settings.resolved_staging_dir(), item.staging_path, 0)
+            async with maker() as session:
+                (row,) = await ingest.files_of(session, item.id)
+            return list(outcomes), path.read_bytes(), row.received
+
+    outcomes, data, received = asyncio.run(run())
+    assert outcomes.count("written") == 1 and received == 4
+    assert data in (b"AAAA", b"BBBB", b"CCCC", b"DDDD")

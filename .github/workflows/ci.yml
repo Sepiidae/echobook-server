@@ -120,7 +120,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: uv export --locked --no-dev --no-hashes --no-emit-project > requirements.txt
-      - run: uvx pip-audit -r requirements.txt
+      # GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940): Pillow's ImageMath can crash on INT32_MIN / -1.
+      # EchoBook never uses ImageMath (only Image.open, thumbnail and save, in
+      # library/covers.py), and no fixed Pillow has been released yet. Remove this ignore once one
+      # is out and locked.
+      - run: uvx pip-audit -r requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
   docker:
     name: Docker build

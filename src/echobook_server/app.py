@@ -1,5 +1,7 @@
 """FastAPI application factory."""
 
+import asyncio
+import contextlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -11,7 +13,9 @@ from sqlalchemy import text
 from . import __version__, dlna, migrate
 from .api import auth as auth_api
 from .api import backups as backups_api
+from .api import ingest as ingest_api
 from .api import jobs as jobs_api
+from .api import library as library_api
 from .api import me as me_api
 from .api import orgs as orgs_api
 from .api import repos as repos_api
@@ -20,9 +24,11 @@ from .api import users as users_api
 from .backup import service as backup_service
 from .config import Settings
 from .db import make_engine, make_sessionmaker
+from .ingest import jobs as ingest_jobs  # registers the ingest job kinds
 from .jobs import Registry, Worker, default_registry
 from .security.crypto import SecretBox, load_master_key
 from .services.auth import load_issuer
+from .services.dlna import LibraryProvider
 
 API_VERSION_MIN = 1
 API_VERSION_MAX = 1
@@ -69,7 +75,7 @@ def create_app(settings: Settings | None = None, registry: Registry | None = Non
         app.state.issuer = None
         app.state.worker = None
         app.state.backup_scheduler = None
-        backup_service.install(settings, box)
+        cleanup = None
         if await migrate.current_revision(engine) == migrate.head_revision():
             async with maker() as session:
                 app.state.issuer = await load_issuer(session, box)
@@ -81,19 +87,26 @@ def create_app(settings: Settings | None = None, registry: Registry | None = Non
                     lease_seconds=settings.job_lease_seconds,
                     poll_seconds=settings.job_poll_seconds,
                     limits=settings.job_limits,
+                    resources={"settings": settings, "box": box},
                 )
                 app.state.worker.start()
             app.state.backup_scheduler = backup_service.Scheduler(
                 maker, settings.backup_schedule_poll_seconds
             )
             app.state.backup_scheduler.start()
-        # Setting-gated: off unless ECHOBOOK_DLNA_ENABLED. A provider over the book tables can be
-        # put in app.state.dlna_provider; until then the tree is empty.
-        provider = getattr(app.state, "dlna_provider", None)
-        app.state.dlna = await dlna.start_if_enabled(settings, master_key, provider)
+            cleanup = asyncio.create_task(
+                ingest_jobs.cleanup_loop(maker, settings.ingest_cleanup_seconds)
+            )
+        # Setting-gated: off unless ECHOBOOK_DLNA_ENABLED; each repo opts in too.
+        app.state.dlna_provider = LibraryProvider(settings, maker, box)
+        app.state.dlna = await dlna.start_if_enabled(settings, master_key, app.state.dlna_provider)
         try:
             yield
         finally:
+            if cleanup is not None:
+                cleanup.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await cleanup
             if app.state.dlna is not None:
                 await app.state.dlna.stop()
             if app.state.backup_scheduler is not None:
@@ -150,6 +163,8 @@ def create_app(settings: Settings | None = None, registry: Registry | None = Non
         repos_api.router,
         jobs_api.router,
         backups_api.router,
+        ingest_api.router,
+        library_api.router,
     ):
         app.include_router(router)
     return app

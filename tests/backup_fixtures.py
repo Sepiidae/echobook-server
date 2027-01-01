@@ -15,9 +15,16 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from echobook_server.backup.dbcopy import TableCheck, digests
 from echobook_server.db import make_sessionmaker
 from echobook_server.models import (
+    Author,
+    Book,
+    BookAuthor,
+    BookFile,
+    Cover,
     Credential,
     Group,
     GroupMember,
+    IngestFile,
+    IngestItem,
     Job,
     JobTask,
     Organization,
@@ -25,6 +32,7 @@ from echobook_server.models import (
     RefreshToken,
     Repo,
     RepoShare,
+    Series,
     StorageGrant,
     StorageLocation,
     User,
@@ -131,6 +139,73 @@ async def populate(engine: AsyncEngine, box: SecretBox) -> None:
         session.add(job)
         await session.flush()
         session.add(JobTask(job_id=job.id, key="t1", label="Step 1", result={"ok": "✓"}))
+        author = Author(
+            repo_id=repo.id, name="Ünï Author", sort_name="Author, Ünï", key="ünï author"
+        )
+        series = Series(repo_id=repo.id, name="Saga ✨", key="saga ✨")
+        session.add_all([author, series])
+        await session.flush()
+        book = Book(
+            repo_id=repo.id,
+            folder="Author, Ünï/Saga ✨/01 - Bücher",
+            status="ready",
+            title=UNICODE,
+            sort_title="bücher",
+            identifiers={"isbn": "9780306406157"},
+            subjects=["Fantasy", "家族"],
+            series_id=series.id,
+            series_index=1.5,
+            added_by=admin.id,
+        )
+        session.add(book)
+        await session.flush()
+        sha = "ab" * 32
+        session.add_all(
+            [
+                BookAuthor(book_id=book.id, author_id=author.id),
+                BookFile(
+                    book_id=book.id,
+                    path=f"{book.folder}/Bücher.m4b",
+                    name="Bücher.m4b",
+                    format="m4b",
+                    media_type="audio/mp4",
+                    size=2**33,
+                    sha256=sha,
+                    duration_ms=36_000_123,
+                    chapters=[{"title": "Eins 📖", "start": 0.0, "end": 12.5}],
+                ),
+                Cover(
+                    book_id=book.id,
+                    kind="original",
+                    source="embedded",
+                    path=f"{book.folder}/cover.jpg",
+                    name="cover.jpg",
+                    media_type="image/jpeg",
+                    size=1234,
+                    width=900,
+                    height=1200,
+                    sha256=sha,
+                ),
+            ]
+        )
+        item = IngestItem(
+            repo_id=repo.id,
+            uploader_id=admin.id,
+            status="done",
+            name=UNICODE,
+            staging_path=uuid.uuid4().hex,
+            total_size=2**33,
+            detected=JSON_VALUE,
+            proposed={"title": UNICODE},
+            book_id=book.id,
+            job_id=job.id,
+            reviewed_at=WHEN,
+        )
+        session.add(item)
+        await session.flush()
+        session.add(
+            IngestFile(item_id=item.id, position=0, path="CD1/Bücher.m4b", size=2**33, role="book")
+        )
         await session.commit()
 
 

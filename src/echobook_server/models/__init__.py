@@ -1,5 +1,18 @@
 """All tables. Import every model module here so Alembic and backups see the full schema."""
 
+from .book import (
+    Author,
+    Book,
+    BookAuthor,
+    BookFile,
+    BookStatus,
+    Cover,
+    CoverKind,
+    Role,
+    Series,
+    name_key,
+)
+from .ingest import ACTIVE, IngestFile, IngestItem, IngestSource, IngestStatus
 from .job import FINISHED, Job, JobControl, JobStatus, JobTask, TaskStatus
 from .org import Group, GroupMember, Organization, OrgMember, OrgRole
 from .repo import DEFAULT_PATH_TEMPLATE, Permission, Repo, RepoShare
@@ -8,12 +21,24 @@ from .storage import StorageGrant, StorageKind, StorageLocation
 from .user import Credential, CredentialKind, RefreshToken, User
 
 __all__ = [
+    "ACTIVE",
     "DEFAULT_PATH_TEMPLATE",
     "FINISHED",
+    "Author",
+    "Book",
+    "BookAuthor",
+    "BookFile",
+    "BookStatus",
+    "Cover",
+    "CoverKind",
     "Credential",
     "CredentialKind",
     "Group",
     "GroupMember",
+    "IngestFile",
+    "IngestItem",
+    "IngestSource",
+    "IngestStatus",
     "Job",
     "JobControl",
     "JobStatus",
@@ -25,10 +50,13 @@ __all__ = [
     "RefreshToken",
     "Repo",
     "RepoShare",
+    "Role",
+    "Series",
     "ServerSetting",
     "StorageGrant",
     "StorageKind",
     "StorageLocation",
     "TaskStatus",
     "User",
+    "name_key",
 ]

@@ -150,7 +150,9 @@ async def _worker(settings: Settings, slots: int | None) -> int:
 
     from . import migrate
     from .db import make_engine, make_sessionmaker
+    from .ingest import jobs as _ingest_jobs  # noqa: F401 - registers the ingest job kinds
     from .jobs import Worker, default_registry
+    from .security.crypto import SecretBox, load_master_key
 
     slots = settings.workers if slots is None else slots
     if slots < 1:
@@ -167,10 +169,9 @@ async def _worker(settings: Settings, slots: int | None) -> int:
             print("the database schema is out of date: run `echobook migrate`", file=sys.stderr)
             return 1
         from .backup import service as backup_service
-        from .security.crypto import SecretBox, load_master_key
 
         secret = settings.secret_key.get_secret_value() if settings.secret_key else None
-        backup_service.install(settings, SecretBox(load_master_key(secret, settings.data_dir)))
+        box = SecretBox(load_master_key(secret, settings.data_dir))
         maker = make_sessionmaker(engine)
         scheduler = backup_service.Scheduler(maker, settings.backup_schedule_poll_seconds)
         worker = Worker(
@@ -180,6 +181,7 @@ async def _worker(settings: Settings, slots: int | None) -> int:
             lease_seconds=settings.job_lease_seconds,
             poll_seconds=settings.job_poll_seconds,
             limits=settings.job_limits,
+            resources={"settings": settings, "box": box},
         )
         stop = asyncio.Event()
         loop = asyncio.get_running_loop()

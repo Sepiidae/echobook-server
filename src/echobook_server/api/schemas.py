@@ -6,6 +6,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from ..library.metadata import BookMetadata, Contributor, RoleName
+
 
 class UserOut(BaseModel):
     id: uuid.UUID
@@ -227,6 +229,8 @@ class RepoOut(BaseModel):
     dlna_active: bool  # whether it is actually shared: the server must allow DLNA too
     my_permission: Literal["read", "write", "manage"]
     created_at: datetime
+    # Approve uploads without review when their metadata is confident and unique.
+    auto_approve: bool = False
 
 
 class NewRepo(BaseModel):
@@ -242,6 +246,7 @@ class RepoPatch(BaseModel):
     description: str | None = Field(default=None, max_length=4000)
     path_template: str | None = Field(default=None, max_length=255)
     dlna_enabled: bool | None = None
+    auto_approve: bool | None = None
 
 
 class ShareOut(BaseModel):
@@ -345,3 +350,202 @@ class BackupSchedule(BaseModel):
     sections: list[BackupSectionName] = Field(min_length=1)
     retention: int = Field(default=7, ge=1, le=3650)  # scheduled backups to keep
     destination: BackupDestination = Field(default_factory=BackupDestination)
+
+
+# -- ingest ------------------------------------------------------------------------------------
+
+IngestStatusName = Literal[
+    "uploading",
+    "identifying",
+    "needs_review",
+    "approved",
+    "organizing",
+    "done",
+    "failed",
+    "rejected",
+]
+
+
+class UploadFile(BaseModel):
+    path: str = Field(min_length=1, max_length=1024)  # its name, or path within the folder
+    size: int = Field(ge=1)  # bytes
+
+
+class NewUpload(BaseModel):
+    """One book: a single file, or every file of a folder (an audiobook's MP3s). A zip of audio
+    files is one file; the server unpacks it."""
+
+    repo_id: uuid.UUID
+    name: str = Field(default="", max_length=255)  # the file or folder name; default the first path
+    files: list[UploadFile] = Field(min_length=1, max_length=10_000)
+
+
+class IngestFileOut(BaseModel):
+    position: int  # PUT chunks to /api/v1/ingest/{id}/files/{position}
+    path: str  # cleaned of anything unsafe
+    size: int
+    received: int  # the next chunk starts here
+    format: str | None  # what the content is (after identify)
+    role: Literal["book", "cover", "skipped", "archive"] | None
+
+
+class DuplicateOut(BaseModel):
+    book_id: uuid.UUID
+    title: str
+    reasons: list[Literal["same_file", "same_isbn", "same_title_and_author"]]
+
+
+class IngestItemOut(BaseModel):
+    id: uuid.UUID
+    repo_id: uuid.UUID
+    uploader_id: uuid.UUID
+    source: str  # upload (later also import, catalog, tts)
+    status: IngestStatusName
+    name: str
+    total_size: int
+    received: int
+    expires_at: datetime | None  # an unfinished upload is abandoned then
+    job_id: uuid.UUID | None  # the identify or organise job, to follow on /api/v1/jobs
+    book_id: uuid.UUID | None  # the book it went (or is going) to
+    proposed: BookMetadata | None
+    confidence: float | None  # 0 to 1: how far to trust the title and authors found
+    duplicates: list[DuplicateOut]
+    has_cover: bool  # GET /api/v1/ingest/{id}/cover
+    error: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class IngestItemDetail(IngestItemOut):
+    files: list[IngestFileOut]
+    # What identify found: metadata.Extracted (fields, per-field sources and confidence,
+    # warnings) plus per-file details, as JSON.
+    detected: dict[str, Any] | None
+    chunk_bytes: int  # the largest chunk the server accepts
+
+
+class IngestPage(BaseModel):
+    items: list[IngestItemOut]
+    total: int
+
+
+class Approval(BaseModel):
+    proposed: BookMetadata | None = None  # a last edit, saved with the approval
+    book_id: uuid.UUID | None = None  # add the files to this existing book instead
+
+
+# -- library -----------------------------------------------------------------------------------
+
+
+class PersonOut(BaseModel):
+    id: uuid.UUID  # the author id, for /repos/{id}/books?author_id=
+    name: str
+    sort_name: str
+    role: RoleName
+
+
+class SeriesRef(BaseModel):
+    id: uuid.UUID
+    name: str
+    index: float | None
+
+
+class BookFileOut(BaseModel):
+    id: uuid.UUID  # GET /api/v1/books/{book_id}/files/{id}
+    name: str
+    position: int
+    format: str
+    media_type: str
+    size: int
+    sha256: str
+    duration_ms: int | None
+    page_count: int | None
+    chapters: list[dict[str, Any]]  # audio: title, start, end (seconds)
+    toc: list[dict[str, Any]]  # ebooks: title, level, href or page
+    media_overlays: bool
+
+
+class CoverOut(BaseModel):
+    kind: Literal["original", "thumbnail"]  # GET /api/v1/books/{id}/cover?size=
+    media_type: str
+    width: int | None
+    height: int | None
+
+
+class BookOut(BaseModel):
+    id: uuid.UUID
+    repo_id: uuid.UUID
+    title: str
+    subtitle: str | None
+    sort_title: str
+    contributors: list[PersonOut]
+    series: SeriesRef | None
+    language: str | None
+    published: str | None
+    formats: list[str]
+    duration_ms: int | None  # audio, all files together
+    has_cover: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class BookDetail(BookOut):
+    status: Literal["organizing", "ready", "deleting"]
+    description: str | None
+    publisher: str | None
+    identifiers: dict[str, str]
+    subjects: list[str]
+    folder: str  # within the repo
+    files: list[BookFileOut]
+    covers: list[CoverOut]
+
+
+class BookEdited(BookDetail):
+    move_job_id: uuid.UUID | None  # set when the files are moving to a new folder
+
+
+class BookPage(BaseModel):
+    items: list[BookOut]
+    total: int
+
+
+class BookPatch(BaseModel):
+    """Omitted fields stay as they are. `contributors` replaces the whole list."""
+
+    title: str | None = Field(default=None, min_length=1, max_length=512)
+    subtitle: str | None = Field(default=None, max_length=512)
+    sort_title: str | None = Field(default=None, max_length=512)
+    contributors: list[Contributor] | None = Field(default=None, max_length=100)
+    series: str | None = Field(default=None, max_length=255)
+    series_index: float | None = Field(default=None, ge=0, le=100_000)
+    language: str | None = Field(default=None, max_length=35)
+    publisher: str | None = Field(default=None, max_length=255)
+    published: str | None = Field(default=None, max_length=10)
+    description: str | None = Field(default=None, max_length=20_000)
+    identifiers: dict[str, str] | None = None
+    subjects: list[str] | None = None
+    # Move the files when the path template now gives another folder.
+    move_files: bool = True
+
+
+class AuthorOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    sort_name: str
+    books: int
+
+
+class AuthorPage(BaseModel):
+    items: list[AuthorOut]
+    total: int
+
+
+class SeriesOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    books: int
+
+
+class SeriesPage(BaseModel):
+    items: list[SeriesOut]
+    total: int
