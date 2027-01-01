@@ -141,3 +141,11 @@ jobs:
         run: packaging/repo/publish.sh "${{ needs.version.outputs.version }}" out
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Deploy the new version to the maintainer's home cluster (no-op without the 'home' secrets).
+  deploy-home:
+    needs: [version, release]
+    uses: Sepiidae/echobook/.github/workflows/deploy-home.yml@main
+    with:
+      server_tag: ${{ needs.version.outputs.version }}
+    secrets: inherit
