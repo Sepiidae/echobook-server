@@ -1,0 +1,35 @@
+{
+ "metadata": {"title": "Example OPDS 2.0 feed", "numberOfItems": 2},
+ "links": [
+  {"rel": "self", "href": "https://opds.example/catalog.json", "type": "application/opds+json"},
+  {"rel": "next", "href": "/catalog.json?page=2", "type": "application/opds+json"},
+  {"rel": "search", "href": "https://opds.example/search{?query}", "type": "application/opds+json", "templated": true}
+ ],
+ "publications": [
+  {
+   "metadata": {
+    "@type": "http://schema.org/Book",
+    "identifier": "urn:uuid:6a1c9f48-5a3e-4b7e-9f3b-0c1d2e3f4a5b",
+    "title": "Moby-Dick",
+    "author": {"name": "Herman Melville"},
+    "language": ["en"],
+    "subject": [{"name": "Whaling"}, "Sea stories"],
+    "description": "<p>Call me <i>Ishmael</i>.</p>"
+   },
+   "links": [
+    {"rel": "self", "href": "/publications/moby-dick.json", "type": "application/opds-publication+json"},
+    {"rel": "http://opds-spec.org/acquisition/open-access", "href": "/files/moby-dick.epub", "type": "application/epub+zip", "properties": {"size": 1234567}},
+    {"rel": "http://opds-spec.org/acquisition/buy", "href": "/buy/moby-dick", "type": "application/epub+zip"},
+    {"rel": "alternate", "href": "https://opds.example/books/moby-dick", "type": "text/html"}
+   ],
+   "images": [
+    {"href": "/covers/moby-dick-small.jpg", "type": "image/jpeg", "width": 100},
+    {"href": "/covers/moby-dick-large.jpg", "type": "image/jpeg", "width": 600}
+   ]
+  },
+  {
+   "metadata": {"title": "Sample only", "identifier": "urn:isbn:9780000000000", "author": ["Someone"]},
+   "links": [{"rel": "http://opds-spec.org/acquisition/sample", "href": "/sample.epub", "type": "application/epub+zip"}]
+  }
+ ]
+}
