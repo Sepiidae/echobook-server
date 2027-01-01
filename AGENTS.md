@@ -29,6 +29,8 @@ Never put secrets, tokens, personal data or anyone's library contents in issues,
   `ECHOBOOK_DATA_DIR=$(mktemp -d) uv run alembic revision --autogenerate -m "<what>"`, read and fix
   the generated file, and run the tests on all three databases: set `ECHOBOOK_TEST_DATABASE_URL`
   to `postgresql+asyncpg://...` or `mysql+aiomysql://...` (see the `databases` job in CI).
+  In `downgrade()`, drop tables without dropping their indexes first: MariaDB refuses to drop an
+  index that a foreign key uses. `user` is reserved in PostgreSQL, so the table is `user_account`.
 
 ## Rules that keep the system working
 
@@ -50,6 +52,11 @@ Never put secrets, tokens, personal data or anyone's library contents in issues,
 - **No feature gates in the server.** Paid and donation features are gated only in the native
   clients (`echobook-clients`, `echobook-core::features`).
 - Secrets (OIDC client secrets, cloud credentials) are encrypted at rest. Never log them.
+- **Assume concurrent requests.** Every check of a password or code starts with
+  `services.auth.claim_attempt` (counts the attempt and locks the user's row first). One-time
+  things (refresh tokens, codes) are claimed with a conditional `UPDATE ... WHERE used_at IS NULL`
+  and a rowcount check, never read-then-write. Invariants such as "at least one admin" lock the
+  rows (`with_for_update`) and re-check after the change. Add a test to `tests/test_races.py`.
 - Use only dependencies under permissive licences (MIT, BSD, Apache-2.0, ISC, PSF). No GPL or AGPL
   (which rules out PyMuPDF). Use pypdf.
 

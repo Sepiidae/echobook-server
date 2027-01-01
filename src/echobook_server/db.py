@@ -110,6 +110,10 @@ def make_engine(url: str) -> AsyncEngine:
             cursor.close()
 
         return engine
+    if url.startswith(("mysql", "mariadb")):
+        # READ COMMITTED, as on PostgreSQL: the same locking behaviour on both, and no
+        # "record has changed since last read" errors from MariaDB's snapshot isolation.
+        return create_async_engine(url, pool_pre_ping=True, isolation_level="READ COMMITTED")
     return create_async_engine(url, pool_pre_ping=True)
 
 

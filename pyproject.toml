@@ -15,6 +15,10 @@ dependencies = [
     "aiosqlite>=0.20",
     "asyncpg>=0.30",
     "aiomysql>=0.2",
+    "argon2-cffi>=23.1",
+    "pyotp>=2.9",
+    "pyjwt[crypto]>=2.10",
+    "cryptography>=43",
 ]
 
 [project.scripts]
