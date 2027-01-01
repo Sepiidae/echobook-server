@@ -16,10 +16,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from echobook_server import migrate
 from echobook_server.db import make_engine, make_sessionmaker
-from echobook_server.models import User
+from echobook_server.jobs import JobContext, Registry, Worker
+from echobook_server.models import Job, JobStatus, User
 from echobook_server.security.crypto import SecretBox
 from echobook_server.security.tokens import TokenIssuer
-from echobook_server.services import auth
+from echobook_server.services import auth, jobs
 
 PASSWORD = "correct horse battery"
 BOX = SecretBox(b"k" * 32)
@@ -221,3 +222,91 @@ def test_two_owners_cannot_demote_each_other_at_once(database_url: str) -> None:
                 return len(owners.all())
 
     assert asyncio.run(run()) == 1
+
+
+def _queue(limit: int) -> Registry:
+    async def never_runs(ctx: JobContext) -> None:
+        raise AssertionError("these tests only claim")
+
+    registry = Registry()
+    registry.register("work", never_runs, concurrency=limit)
+    return registry
+
+
+def test_many_workers_claim_each_job_exactly_once(database_url: str) -> None:
+    async def run() -> tuple[list[uuid.UUID], list[uuid.UUID], list[tuple[str, int]]]:
+        async with world(database_url) as (maker, _):
+            owner = await _user(maker, "alice")
+            async with maker() as session:
+                for _ in range(12):
+                    await jobs.enqueue(session, "work", owner)
+                await session.commit()
+                queued = list(await session.scalars(select(Job.id)))
+            registry = _queue(limit=100)
+            workers = [Worker(maker, registry, worker_id=f"w{i}") for i in range(8)]
+
+            async def drain(worker: Worker) -> list[uuid.UUID]:
+                claimed = []
+                while (job := await worker.claim()) is not None:
+                    claimed.append(job.id)
+                return claimed
+
+            results = await asyncio.gather(*(drain(w) for w in workers))
+            claimed = [job_id for batch in results for job_id in batch]
+            async with maker() as session:
+                rows = (await session.execute(select(Job.status, Job.attempts))).all()
+            return queued, claimed, [(status, attempts) for status, attempts in rows]
+
+    queued, claimed, rows = asyncio.run(run())
+    assert sorted(claimed) == sorted(queued)  # every job, each exactly once
+    assert rows == [(JobStatus.RUNNING.value, 0)] * 12
+
+
+def test_concurrent_claims_respect_the_kind_limit(database_url: str) -> None:
+    async def run() -> tuple[int, int]:
+        async with world(database_url) as (maker, _):
+            owner = await _user(maker, "alice")
+            async with maker() as session:
+                for _ in range(10):
+                    await jobs.enqueue(session, "work", owner)
+                await session.commit()
+            registry = _queue(limit=3)
+            workers = [Worker(maker, registry, worker_id=f"w{i}") for i in range(10)]
+            claims = await asyncio.gather(*(w.claim() for w in workers for _ in range(2)))
+            async with maker() as session:
+                running = len(
+                    (await session.scalars(select(Job.id).where(Job.status == "running"))).all()
+                )
+            return sum(job is not None for job in claims), running
+
+    assert asyncio.run(run()) == (3, 3)
+
+
+def test_cancel_racing_a_claim_is_never_lost(database_url: str) -> None:
+    async def run() -> list[tuple[str, str | None]]:
+        async with world(database_url) as (maker, _):
+            owner_id = await _user(maker, "alice")
+            registry = _queue(limit=100)
+            outcomes = []
+            for i in range(5):
+                async with maker() as session:
+                    job = await jobs.enqueue(session, "work", owner_id)
+                    await session.commit()
+
+                async def cancel(job_id: uuid.UUID = job.id) -> None:
+                    async with maker() as session:
+                        owner = await session.get(User, owner_id)
+                        assert owner is not None
+                        await jobs.cancel(session, owner, job_id)
+                        await session.commit()
+
+                await asyncio.gather(Worker(maker, registry, worker_id=f"w{i}").claim(), cancel())
+                async with maker() as session:
+                    row = await session.get(Job, job.id)
+                    assert row is not None
+                    outcomes.append((row.status, row.control))
+            return outcomes
+
+    for outcome in asyncio.run(run()):
+        # Cancelled before the claim, or claimed and told to stop at its next checkpoint.
+        assert outcome in (("cancelled", None), ("running", "cancel"))

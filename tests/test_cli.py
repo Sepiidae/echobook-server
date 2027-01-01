@@ -1,4 +1,8 @@
+import os
+import signal
 import sqlite3
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -35,3 +39,19 @@ def test_backup_keeps_the_newest(tmp_path: Path) -> None:
     for _ in range(KEEP + 3):
         snapshot_sqlite(url, tmp_path / "b", "manual")
     assert len(list((tmp_path / "b").glob("manual-*.sqlite3"))) == KEEP
+
+
+def test_worker_runs_until_told_to_stop(tmp_path: Path) -> None:
+    env = {**os.environ, "ECHOBOOK_DATA_DIR": str(tmp_path), "ECHOBOOK_DATABASE_URL": ""}
+    command = [sys.executable, "-m", "echobook_server.cli", "worker", "--slots", "1"]
+    with subprocess.Popen(command, env=env, stdout=subprocess.PIPE, text=True) as worker:
+        assert worker.stdout is not None
+        line = worker.stdout.readline()
+        assert "1 slots" in line, line
+        worker.send_signal(signal.SIGTERM if sys.platform != "win32" else signal.CTRL_C_EVENT)
+        assert worker.wait(30) == 0
+
+
+def test_worker_needs_a_slot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ECHOBOOK_DATA_DIR", str(tmp_path))
+    assert main(["worker", "--slots", "0"]) == 2

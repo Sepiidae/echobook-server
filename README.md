@@ -25,6 +25,11 @@ Settings are environment variables prefixed `ECHOBOOK_` (see `src/echobook_serve
 SQLite in `ECHOBOOK_DATA_DIR` is the default database. Set `ECHOBOOK_DATABASE_URL` to use
 PostgreSQL or MariaDB.
 
+Long-running work (ingest, imports, audiobook generation) runs on a job queue stored in the
+database. Each server process runs a worker (`ECHOBOOK_WORKERS` slots, 2 by default; 0 turns it
+off). To run workers apart from the API, start `echobook worker` processes against the same
+database: any number of replicas and workers can share the queue.
+
 ## Related repositories
 
 - [echobook](https://github.com/Sepiidae/echobook): plan, Helm chart, docker-compose

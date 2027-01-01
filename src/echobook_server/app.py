@@ -10,6 +10,7 @@ from sqlalchemy import text
 
 from . import __version__, migrate
 from .api import auth as auth_api
+from .api import jobs as jobs_api
 from .api import me as me_api
 from .api import orgs as orgs_api
 from .api import repos as repos_api
@@ -17,6 +18,7 @@ from .api import storage as storage_api
 from .api import users as users_api
 from .config import Settings
 from .db import make_engine, make_sessionmaker
+from .jobs import Registry, Worker, default_registry
 from .security.crypto import SecretBox, load_master_key
 from .services.auth import load_issuer
 
@@ -43,8 +45,9 @@ class Meta(BaseModel):
     min_client: MinClient
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, registry: Registry | None = None) -> FastAPI:
     settings = settings or Settings()
+    registry = registry or default_registry
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -61,12 +64,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.sessionmaker = maker
         app.state.box = box
         app.state.issuer = None
+        app.state.worker = None
         if await migrate.current_revision(engine) == migrate.head_revision():
             async with maker() as session:
                 app.state.issuer = await load_issuer(session, box)
+            if settings.workers:
+                app.state.worker = Worker(
+                    maker,
+                    registry,
+                    slots=settings.workers,
+                    lease_seconds=settings.job_lease_seconds,
+                    poll_seconds=settings.job_poll_seconds,
+                    limits=settings.job_limits,
+                )
+                app.state.worker.start()
         try:
             yield
         finally:
+            if app.state.worker is not None:
+                await app.state.worker.stop()
             await engine.dispose()
 
     app = FastAPI(
@@ -77,6 +93,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.settings = settings
+    app.state.registry = registry
+    app.state.event_streams = 0  # open job event streams, for tests and diagnostics
 
     @app.get("/healthz", include_in_schema=False)
     async def healthz() -> dict[str, str]:
@@ -113,6 +131,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         orgs_api.router,
         storage_api.router,
         repos_api.router,
+        jobs_api.router,
     ):
         app.include_router(router)
     return app

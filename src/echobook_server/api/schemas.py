@@ -262,3 +262,50 @@ class NewShare(BaseModel):
 
 class SharePatch(BaseModel):
     permission: Literal["read", "write", "manage"]
+
+
+JobStatusName = Literal[
+    "queued", "running", "paused", "waiting_for_user", "done", "failed", "cancelled"
+]
+
+
+class JobOut(BaseModel):
+    id: uuid.UUID
+    kind: str
+    owner_user_id: uuid.UUID
+    repo_id: uuid.UUID | None
+    status: JobStatusName
+    # What the user asked a running job to do; it happens at the job's next checkpoint.
+    requested: Literal["cancel", "pause"] | None
+    progress: int = Field(ge=0, le=100)
+    eta_at: datetime | None  # estimated finish, while running
+    message: str
+    priority: int  # higher runs first, then the oldest
+    attempts: int  # runs lost to a worker that died or stalled; it fails at max_attempts
+    max_attempts: int
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+
+
+class JobTaskOut(BaseModel):
+    id: uuid.UUID
+    key: str
+    label: str
+    position: int
+    status: Literal["pending", "running", "done", "failed"]
+    progress: int = Field(ge=0, le=100)
+    message: str
+    started_at: datetime | None
+    finished_at: datetime | None
+
+
+class JobDetail(JobOut):
+    result: dict[str, Any] | None
+    tasks: list[JobTaskOut]
+
+
+class JobReorder(BaseModel):
+    """Administrators: -1000 to 1000. Owners: -100 to 0, to let their other jobs go first."""
+
+    priority: int
