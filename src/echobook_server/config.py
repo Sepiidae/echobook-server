@@ -12,6 +12,9 @@ class Settings(BaseSettings):
     # SQLite by default. PostgreSQL and MariaDB are supported through the same migrations;
     # move between them with `echobook backup` + `echobook restore --database <url>`.
     database_url: str = ""
+    # Apply pending migrations when the server starts. Safe with one replica. With several (on
+    # PostgreSQL or MariaDB) the Helm pre-upgrade job migrates first, so startup has nothing to do.
+    auto_migrate: bool = True
     host: str = "127.0.0.1"
     port: int = 8080
     # DLNA/UPnP sharing is off unless the admin turns it on for this server AND the repo owner
