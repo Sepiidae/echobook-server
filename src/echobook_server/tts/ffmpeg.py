@@ -1,7 +1,7 @@
 """ffmpeg and ffprobe, run as external programs.
 
 EchoBook doesn't bundle ffmpeg or link to it: the admin installs it (the Docker image and the
-packages depend on it) and the engine finds it on ``PATH`` or at a configured path.
+packages don't include it yet) and the engine finds it on ``PATH`` or at a configured path.
 """
 
 from __future__ import annotations

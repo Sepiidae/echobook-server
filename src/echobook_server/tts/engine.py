@@ -153,7 +153,7 @@ def _write_atomic(path: Path, data: bytes) -> None:
 
 
 def _ffmetadata_escape(value: str) -> str:
-    out = value
+    out = value.replace("\r\n", "\n").replace("\r", "\n")
     for char in ("\\", "=", ";", "#", "\n"):
         out = out.replace(char, "\\" + char)
     return out
