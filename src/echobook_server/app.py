@@ -12,6 +12,7 @@ from . import __version__, migrate
 from .api import auth as auth_api
 from .api import me as me_api
 from .api import orgs as orgs_api
+from .api import repos as repos_api
 from .api import storage as storage_api
 from .api import users as users_api
 from .config import Settings
@@ -111,6 +112,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         users_api.router,
         orgs_api.router,
         storage_api.router,
+        repos_api.router,
     ):
         app.include_router(router)
     return app

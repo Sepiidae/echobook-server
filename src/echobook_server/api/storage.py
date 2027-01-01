@@ -4,8 +4,10 @@ import uuid
 from typing import Literal
 
 from fastapi import APIRouter, status
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
-from ..models import StorageGrant, StorageLocation
+from ..models import Repo, StorageGrant, StorageLocation
 from ..services import auth, storage
 from .deps import AdminUser, Box, CurrentUser, Session
 from .errors import service_errors
@@ -106,10 +108,18 @@ async def check_storage(
 
 @router.delete("/{location_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_storage(location_id: uuid.UUID, _admin: AdminUser, session: Session) -> None:
-    """Forget a location and its grants. The files in it are left alone."""
+    """Forget a location and its grants. The files in it are left alone. A location that still
+    holds repos can't be deleted: move or delete the repos first."""
+    in_use = auth.Conflict("repos are kept on that location: move or delete them first")
     async with service_errors(session):
         location = await storage.get_location(session, location_id)
-    await session.delete(location)
+        if await session.scalar(select(Repo.id).where(Repo.location_id == location.id).limit(1)):
+            raise in_use
+        await session.delete(location)
+        try:
+            await session.flush()
+        except IntegrityError:  # a repo was added meanwhile
+            raise in_use from None
     await session.commit()
 
 
