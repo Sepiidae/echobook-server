@@ -211,3 +211,54 @@ class GrantPatch(BaseModel):
 
     quota_bytes: int | None = Field(default=None, ge=0)
     clear_quota: bool = False  # set to remove the grant's quota (the location's still applies)
+
+
+class RepoOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    slug: str
+    description: str
+    owner_user_id: uuid.UUID | None
+    owner_org_id: uuid.UUID | None
+    location_id: uuid.UUID
+    path: str
+    path_template: str
+    dlna_enabled: bool  # the repo's own switch
+    dlna_active: bool  # whether it is actually shared: the server must allow DLNA too
+    my_permission: Literal["read", "write", "manage"]
+    created_at: datetime
+
+
+class NewRepo(BaseModel):
+    name: str = Field(max_length=128)
+    location_id: uuid.UUID
+    org_id: uuid.UUID | None = None  # an organization's repo instead of your own
+    description: str = Field(default="", max_length=4000)
+    path_template: str | None = Field(default=None, max_length=255)
+
+
+class RepoPatch(BaseModel):
+    name: str | None = Field(default=None, max_length=128)
+    description: str | None = Field(default=None, max_length=4000)
+    path_template: str | None = Field(default=None, max_length=255)
+    dlna_enabled: bool | None = None
+
+
+class ShareOut(BaseModel):
+    id: uuid.UUID
+    user_id: uuid.UUID | None
+    group_id: uuid.UUID | None
+    label: str  # username or group name
+    permission: Literal["read", "write", "manage"]
+
+
+class NewShare(BaseModel):
+    """Exactly one of username and group_id."""
+
+    username: str | None = Field(default=None, max_length=64)
+    group_id: uuid.UUID | None = None
+    permission: Literal["read", "write", "manage"] = "read"
+
+
+class SharePatch(BaseModel):
+    permission: Literal["read", "write", "manage"]
