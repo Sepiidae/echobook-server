@@ -6,7 +6,7 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY src ./src
 RUN uv sync --frozen --no-dev
 
-FROM python:3.12-slim-bookworm
+FROM python:3.15-slim-bookworm
 RUN useradd --system --uid 10001 --home /data echobook && mkdir -p /data && chown echobook /data
 COPY --from=build /app /app
 ENV PATH=/app/.venv/bin:$PATH ECHOBOOK_DATA_DIR=/data ECHOBOOK_HOST=0.0.0.0 ECHOBOOK_PORT=8080
