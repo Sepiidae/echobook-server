@@ -14,8 +14,16 @@ class Settings(BaseSettings):
     database_url: str = ""
     host: str = "127.0.0.1"
     port: int = 8080
+    # DLNA/UPnP sharing is off unless the admin turns it on for this server AND the repo owner
+    # turns it on for each repo (repo.dlna_enabled, also false by default). Both are required.
+    dlna_enabled: bool = False
 
     def resolved_database_url(self) -> str:
         if self.database_url:
             return self.database_url
         return f"sqlite+aiosqlite:///{(self.data_dir / 'echobook.db').as_posix()}"
+
+
+def dlna_shares_repo(settings: Settings, repo_dlna_enabled: bool) -> bool:
+    """A repo is visible over DLNA only when both the server and the repo allow it."""
+    return settings.dlna_enabled and repo_dlna_enabled
