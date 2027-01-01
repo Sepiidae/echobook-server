@@ -110,7 +110,12 @@ def _skip(info: zipfile.ZipInfo) -> bool:
 
 
 def unpack_zip(
-    archive: Path, dest: Path, first_position: int, max_files: int, max_bytes: int
+    archive: Path,
+    dest: Path,
+    first_position: int,
+    max_files: int,
+    max_bytes: int,
+    too_big: str = "the archive unpacks to more than the upload limit",
 ) -> list[Unpacked]:
     """Unpack a zip's files into `dest` as `files/<position>`, never by their own names. Sizes
     are counted as the bytes come out, not as the archive declares them, and stop at
@@ -139,7 +144,7 @@ def unpack_zip(
                         size += len(block)
                         total += len(block)
                         if total > max_bytes:
-                            raise UnpackError("the archive unpacks to more than the upload limit")
+                            raise UnpackError(too_big)
                         dst.write(block)
                 if size:
                     out.append(Unpacked(candidate, size))

@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from sqlalchemy import select
 
 from ..library.metadata import RoleName
-from ..models import Book, BookFile, Cover, CoverKind, Repo
+from ..models import Book, BookFile, BookStatus, Cover, CoverKind, Repo
 from ..services import ingest, jobs, library, repos
 from ..services.orgs import NotFound
 from .deps import Box, CurrentUser, Session
@@ -215,7 +215,10 @@ async def update_book(
     if job_id is None:
         repo = await session.get(Repo, book.repo_id)
         assert repo is not None
-        await library.write_sidecar(session, await library.place(session, box, repo), book)
+        where = await library.place(session, box, repo)
+        if await library.lock_book(session, book.id, BookStatus.READY):  # not deleted meanwhile
+            await library.write_sidecar(session, where, book)
+            await session.commit()
     elif request.app.state.worker is not None:
         request.app.state.worker.wake()
     return BookEdited(**await _detail(session, book), move_job_id=job_id)

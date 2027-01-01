@@ -127,6 +127,9 @@ class BookFile(IdMixin, TimestampMixin, Base):
     chapters: Mapped[list[Any]] = mapped_column(JSON, default=list)  # audio: title, start, end
     toc: Mapped[list[Any]] = mapped_column(JSON, default=list)  # ebooks: title, level, href/page
     media_overlays: Mapped[bool] = mapped_column(default=False)
+    # The ingest item that added it, so a rejected item can take back exactly what it added.
+    # No foreign key: ingest_item already points at book, and the id is only a label.
+    ingest_item_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
 
 
 class Cover(IdMixin, TimestampMixin, Base):
@@ -143,6 +146,7 @@ class Cover(IdMixin, TimestampMixin, Base):
     width: Mapped[int | None]
     height: Mapped[int | None]
     sha256: Mapped[str] = mapped_column(String(64))  # for ETags
+    ingest_item_id: Mapped[uuid.UUID | None] = mapped_column(index=True)  # as on book_file
 
 
 __all__ = [

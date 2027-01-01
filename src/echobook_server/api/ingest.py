@@ -28,7 +28,7 @@ from ..ingest import staging
 from ..library.metadata import BookMetadata
 from ..models import IngestFile, IngestItem
 from ..services import ingest
-from .deps import CurrentUser, Session
+from .deps import Box, CurrentUser, Session
 from .errors import service_errors
 from .files import base_headers, not_modified
 from .schemas import (
@@ -233,12 +233,13 @@ async def approve(
 
 @router.post("/{item_id}/reject")
 async def reject(
-    item_id: uuid.UUID, request: Request, user: CurrentUser, session: Session
+    item_id: uuid.UUID, request: Request, user: CurrentUser, session: Session, box: Box
 ) -> IngestItemDetail:
-    """Reject an item waiting for review, or abandon an upload or a failed item. Its staged
-    files are deleted."""
+    """Reject an item waiting for review, or abandon an upload, a failed item, or one whose job
+    was cancelled. Anything its organise job had already put in the library is taken back, and
+    its staged files are deleted. A rejected item's job can't be retried."""
     async with service_errors(session):
-        item = await ingest.reject(session, _settings(request), user, item_id)
+        item = await ingest.reject(session, _settings(request), box, user, item_id)
     return await _detail(request, session, item)
 
 

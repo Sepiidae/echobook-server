@@ -62,6 +62,9 @@ class Settings(BaseSettings):
     upload_chunk_bytes: int = Field(default=32 * 1024**2, gt=0)  # the largest chunk accepted
     # An upload nobody has added to for this long is abandoned and its staged bytes removed.
     upload_expiry_hours: float = Field(default=24, gt=0)
+    # A failed item may be retried (from the Queue) this long; then it is rejected and what it
+    # left (staged files, a half-made book) is removed.
+    failed_retention_hours: float = Field(default=168, gt=0)
     # How often each server queues the job that removes abandoned uploads and leftovers.
     ingest_cleanup_seconds: float = Field(default=3600, gt=0)
     # Formats accepted, recognised by their content (metadata.Format names). Empty: all of them.

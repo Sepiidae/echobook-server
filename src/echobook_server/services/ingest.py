@@ -10,7 +10,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,13 +28,15 @@ from ..models import (
     IngestItem,
     IngestStatus,
     Job,
+    JobStatus,
     Permission,
     Repo,
     StorageGrant,
     StorageLocation,
     User,
 )
-from . import jobs, repos
+from ..security.crypto import SecretBox
+from . import jobs, library, repos
 from .auth import Conflict, InvalidInput
 from .orgs import Forbidden, NotFound
 
@@ -70,27 +72,31 @@ def allowed_formats(settings: Settings) -> set[str]:
 # -- space -------------------------------------------------------------------------------------
 
 
+def _holds_staging() -> Any:
+    """Items whose staged bytes are kept: active ones, and failed ones that may be retried."""
+    return or_(
+        IngestItem.status.in_(ACTIVE),
+        and_(IngestItem.status == IngestStatus.FAILED, IngestItem.retryable),
+    )
+
+
 async def _pending(session: AsyncSession, where: Any, exclude: uuid.UUID | None) -> int:
     """Bytes staged but not yet organised, on repos matching `where`."""
     stmt = (
         select(func.coalesce(func.sum(IngestItem.total_size), 0))
         .join(Repo, Repo.id == IngestItem.repo_id)
-        .where(where, IngestItem.status.in_(ACTIVE))
+        .where(where, _holds_staging())
     )
     if exclude is not None:
         stmt = stmt.where(IngestItem.id != exclude)
     return int(await session.scalar(stmt) or 0)
 
 
-async def check_room(
-    session: AsyncSession,
-    repo: Repo,
-    size: int,
-    exclude: uuid.UUID | None = None,
-    lock: bool = False,
-) -> None:
-    """NoRoom unless `size` more bytes fit on the repo's location and within its grant, counting
-    what other uploads have staged but not yet organised. With `lock`, the location's row is
+async def room_left(
+    session: AsyncSession, repo: Repo, exclude: uuid.UUID | None = None, lock: bool = False
+) -> int | None:
+    """Bytes that still fit for the repo (None: no limit), counting what other items have
+    staged. Forbidden if the repo's grant was withdrawn. With `lock`, the location's row is
     locked first, so completions on one location are checked one at a time."""
     query = select(StorageLocation).where(StorageLocation.id == repo.location_id)
     if lock:
@@ -106,14 +112,28 @@ async def check_room(
     )
     if grant is None and not owns:
         raise Forbidden("this repo's storage grant was withdrawn: ask an administrator for space")
+    left: int | None = None
     if location.quota_bytes is not None:
         pending = await _pending(session, Repo.location_id == location.id, exclude)
-        if location.used_bytes + pending + size > location.quota_bytes:
-            raise NoRoom("there isn't enough space left on the repo's storage location")
+        left = location.quota_bytes - location.used_bytes - pending
     if grant is not None and grant.quota_bytes is not None:
         pending = await _pending(session, Repo.grant_id == grant.id, exclude)
-        if grant.used_bytes + pending + size > grant.quota_bytes:
-            raise NoRoom("there isn't enough space left in your storage quota")
+        mine = grant.quota_bytes - grant.used_bytes - pending
+        left = mine if left is None else min(left, mine)
+    return left  # negative when already over
+
+
+async def check_room(
+    session: AsyncSession,
+    repo: Repo,
+    size: int,
+    exclude: uuid.UUID | None = None,
+    lock: bool = False,
+) -> None:
+    """NoRoom unless `size` more bytes fit on the repo's location and within its grant."""
+    left = await room_left(session, repo, exclude, lock)
+    if left is not None and (size > left or left < 0):
+        raise NoRoom("there isn't enough space left in your storage quota")
 
 
 # -- uploads -----------------------------------------------------------------------------------
@@ -403,22 +423,34 @@ async def approve(
 
 
 REJECTABLE = (IngestStatus.UPLOADING, IngestStatus.NEEDS_REVIEW, IngestStatus.FAILED)
+# Also rejectable once their job has stopped (failed or cancelled) and won't go on by itself.
+STALLED = (IngestStatus.IDENTIFYING, IngestStatus.APPROVED, IngestStatus.ORGANIZING)
 
 
 async def reject(
-    session: AsyncSession, settings: Settings, user: User, item_id: uuid.UUID
+    session: AsyncSession, settings: Settings, box: SecretBox, user: User, item_id: uuid.UUID
 ) -> IngestItem:
-    """Reject an item waiting for review, or give up an upload or a failed item. Its staged
-    files are removed. Commits."""
+    """Reject an item waiting for review, or give up an upload, a failed item, or one whose job
+    was cancelled. The status changes first, so the job can't be retried from then on; then
+    whatever its organise job had added to the library is taken back and its staged files are
+    removed. Commits."""
     item, _ = await _writable_item(session, user, item_id)
+    stopped = select(Job.id).where(Job.status.in_((JobStatus.FAILED, JobStatus.CANCELLED)))
     done = await session.execute(
         update(IngestItem)
-        .where(IngestItem.id == item_id, IngestItem.status.in_(REJECTABLE))
+        .where(
+            IngestItem.id == item_id,
+            or_(
+                IngestItem.status.in_(REJECTABLE),
+                and_(IngestItem.status.in_(STALLED), IngestItem.job_id.in_(stopped)),
+            ),
+        )
         .values(
             status=IngestStatus.REJECTED,
             reviewed_by=user.id,
             reviewed_at=utcnow(),
             expires_at=None,
+            retryable=False,
             updated_at=utcnow(),
         )
         .execution_options(synchronize_session=False)
@@ -427,8 +459,38 @@ async def reject(
     if _rowcount(done) != 1:
         raise Conflict(f"the item is {item.status}")
     await session.commit()
-    await asyncio.to_thread(staging.remove, settings.resolved_staging_dir(), item.staging_path)
+    await release(session, settings, box, item)
     return item
+
+
+async def release(
+    session: AsyncSession, settings: Settings, box: SecretBox, item: IngestItem
+) -> None:
+    """Take back what an item that will never finish left behind: the half-made book its
+    organise job created (files, rows and quota), or the files it added to an existing book,
+    and its staged files. The item must already be out of reach of its job (rejected, or
+    failed for good). Commits."""
+    if item.book_id is not None:
+        book = await session.get(Book, item.book_id, populate_existing=True)
+        if book is not None:
+            repo = await session.get(Repo, book.repo_id)
+            assert repo is not None
+            where = await library.place(session, box, repo)
+            if book.status == BookStatus.ORGANIZING:
+                if await library.mark_deleting(session, book.id):
+                    await session.commit()
+                    await library.purge(session, where, book.id)
+            elif book.status == BookStatus.READY and await library.purge(
+                session, where, book.id, item.id
+            ):
+                # It had added files to an existing book: they're gone again, so is their
+                # mention in the sidecar.
+                if await library.lock_book(session, book.id, BookStatus.READY):
+                    fresh = await session.get(Book, book.id, populate_existing=True)
+                    assert fresh is not None
+                    await library.write_sidecar(session, where, fresh)
+                await session.commit()
+    await asyncio.to_thread(staging.remove, settings.resolved_staging_dir(), item.staging_path)
 
 
 def cover_path(settings: Settings, item: IngestItem) -> Path | None:

@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from xml.etree import ElementTree as ET
 
-from .metadata import MARC, BookMetadata
+from .metadata import MARC, BookMetadata, scrub
 
 OPF_NS = "http://www.idpf.org/2007/opf"
 DC_NS = "http://purl.org/dc/elements/1.1/"
@@ -44,16 +44,16 @@ def render(book: OpfBook) -> bytes:
     md = ET.SubElement(package, f"{{{OPF_NS}}}metadata")
 
     def dc(tag: str, value: str, **attrs: str) -> ET.Element:
-        element = ET.SubElement(md, f"{{{DC_NS}}}{tag}", attrs)
-        element.text = value
+        element = ET.SubElement(md, f"{{{DC_NS}}}{tag}", scrub(attrs))
+        element.text = scrub(value)
         return element
 
     def prop(name: str, value: str, **attrs: str) -> None:
-        element = ET.SubElement(md, f"{{{OPF_NS}}}meta", {"property": name, **attrs})
-        element.text = value
+        element = ET.SubElement(md, f"{{{OPF_NS}}}meta", scrub({"property": name, **attrs}))
+        element.text = scrub(value)
 
     def calibre(name: str, value: str) -> None:
-        ET.SubElement(md, f"{{{OPF_NS}}}meta", {"name": name, "content": value})
+        ET.SubElement(md, f"{{{OPF_NS}}}meta", {"name": name, "content": scrub(value)})
 
     dc("identifier", f"urn:uuid:{book.id}", id="echobook-id")
     for scheme, value in sorted(meta.identifiers.items()):
@@ -95,7 +95,7 @@ def render(book: OpfBook) -> bytes:
         ET.SubElement(
             manifest,
             f"{{{OPF_NS}}}item",
-            {"id": f"f{n}", "href": item.name, "media-type": item.media_type},
+            scrub({"id": f"f{n}", "href": item.name, "media-type": item.media_type}),
         )
     if book.cover:
         ET.SubElement(

@@ -28,6 +28,7 @@ from .ingest import jobs as ingest_jobs  # registers the ingest job kinds
 from .jobs import Registry, Worker, default_registry
 from .security.crypto import SecretBox, load_master_key
 from .services.auth import load_issuer
+from .services.dlna import LibraryProvider
 
 API_VERSION_MIN = 1
 API_VERSION_MAX = 1
@@ -97,10 +98,9 @@ def create_app(settings: Settings | None = None, registry: Registry | None = Non
             cleanup = asyncio.create_task(
                 ingest_jobs.cleanup_loop(maker, settings.ingest_cleanup_seconds)
             )
-        # Setting-gated: off unless ECHOBOOK_DLNA_ENABLED. A provider over the book tables can be
-        # put in app.state.dlna_provider; until then the tree is empty.
-        provider = getattr(app.state, "dlna_provider", None)
-        app.state.dlna = await dlna.start_if_enabled(settings, master_key, provider)
+        # Setting-gated: off unless ECHOBOOK_DLNA_ENABLED; each repo opts in too.
+        app.state.dlna_provider = LibraryProvider(settings, maker, box)
+        app.state.dlna = await dlna.start_if_enabled(settings, master_key, app.state.dlna_provider)
         try:
             yield
         finally:

@@ -1,7 +1,8 @@
 """Book metadata as people review and edit it: the proposal an ingest item carries, and what a
 book's rows and `metadata.opf` hold."""
 
-from typing import Literal
+import re
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -26,6 +27,24 @@ FROM_MARC: dict[str, RoleName] = {
 }
 
 
+# Characters XML 1.0 can't hold and PostgreSQL text can't store (NUL). Tabs and newlines stay.
+CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ufffe\uffff]")
+
+
+def scrub(value: Any) -> Any:
+    """Drop control characters from every string in a value (strings, lists, dicts), so
+    metadata from untrusted files can go into the database and into XML."""
+    if isinstance(value, str):
+        return CONTROL.sub("", value)
+    if isinstance(value, list):
+        return [scrub(v) for v in value]
+    if isinstance(value, tuple):
+        return tuple(scrub(v) for v in value)
+    if isinstance(value, dict):
+        return {scrub(k): scrub(v) for k, v in value.items()}
+    return value
+
+
 def _clean(value: str | None, limit: int) -> str | None:
     cleaned = text.clean(value)
     return cleaned[:limit] if cleaned else None
@@ -35,6 +54,11 @@ class Contributor(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     sort_name: str | None = Field(default=None, max_length=255)  # "Le Guin, Ursula K."
     role: RoleName = "author"
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _scrub(cls, value: Any) -> Any:
+        return scrub(value)
 
     @field_validator("name")
     @classmethod
@@ -61,6 +85,11 @@ class BookMetadata(BaseModel):
     description: str | None = Field(default=None, max_length=20_000)
     identifiers: dict[str, str] = Field(default_factory=dict, max_length=20)  # isbn, asin, ...
     subjects: list[str] = Field(default_factory=list, max_length=100)
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _scrub(cls, value: Any) -> Any:
+        return scrub(value)
 
     @field_validator("published")
     @classmethod

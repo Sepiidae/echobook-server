@@ -27,6 +27,7 @@ from ..library import opf
 from ..library.metadata import BookMetadata, Contributor, RoleName
 from ..metadata import text
 from ..models import (
+    ACTIVE,
     Author,
     Book,
     BookAuthor,
@@ -34,6 +35,7 @@ from ..models import (
     BookStatus,
     Cover,
     CoverKind,
+    IngestItem,
     Permission,
     Repo,
     Series,
@@ -475,7 +477,7 @@ class BookQuery:
     offset: int = 0
 
 
-def _first_author_sort(book_id: Any) -> Any:
+def first_author_sort(book_id: Any) -> Any:
     return (
         select(Author.sort_name)
         .join(BookAuthor, BookAuthor.author_id == Author.id)
@@ -522,8 +524,8 @@ def _order(stmt: Select[Book], sort: SortName) -> Select[Book]:
         "-title": [title.desc()],
         "added": [Book.created_at],
         "-added": [Book.created_at.desc()],
-        "author": [func.lower(_first_author_sort(Book.id)), title],
-        "-author": [func.lower(_first_author_sort(Book.id)).desc(), title],
+        "author": [func.lower(first_author_sort(Book.id)), title],
+        "-author": [func.lower(first_author_sort(Book.id)).desc(), title],
         "series": [
             func.lower(select(Series.name).where(Series.id == Book.series_id).scalar_subquery()),
             Book.series_index,
@@ -665,35 +667,86 @@ async def update_book(
     return book, leaving
 
 
+async def lock_book(session: AsyncSession, book_id: uuid.UUID, *statuses: str) -> bool:
+    """Take the book's row lock, if its status is one of `statuses`, until the transaction ends.
+    Everything that writes a book's files takes it (organise, move, edit, delete), and deleting
+    first marks the book under it, so nothing can add a file to a book being deleted."""
+    result = await session.execute(
+        update(Book)
+        .where(Book.id == book_id, Book.status.in_(statuses))
+        .values(updated_at=utcnow())
+        .execution_options(synchronize_session=False)
+    )
+    return _rowcount(result) == 1
+
+
+def _no_active_item(book_id: Any) -> Any:
+    return ~exists().where(IngestItem.book_id == book_id, IngestItem.status.in_(ACTIVE))
+
+
+async def mark_deleting(session: AsyncSession, book_id: uuid.UUID) -> bool:
+    """Mark a book for deletion: a ready one, one already being deleted (to finish), or one left
+    half-made by an organise job that no longer runs (no active ingest item points at it)."""
+    result = await session.execute(
+        update(Book)
+        .where(
+            Book.id == book_id,
+            or_(
+                Book.status.in_((BookStatus.READY, BookStatus.DELETING)),
+                and_(Book.status == BookStatus.ORGANIZING, _no_active_item(Book.id)),
+            ),
+        )
+        .values(status=BookStatus.DELETING)
+        .execution_options(synchronize_session=False)
+    )
+    return _rowcount(result) == 1
+
+
+async def purge(
+    session: AsyncSession, where: Place, book_id: uuid.UUID, item_id: uuid.UUID | None = None
+) -> int:
+    """Remove files from storage, then their rows, and give their space back. With `item_id`,
+    only what that ingest item added; otherwise the whole book, which must already be marked
+    DELETING (so nothing adds to it meanwhile). Commits. Returns the bytes freed."""
+    book = await session.get(Book, book_id, populate_existing=True)
+    if book is None:
+        return 0
+    file_query = select(BookFile).where(BookFile.book_id == book_id)
+    cover_query = select(Cover).where(Cover.book_id == book_id)
+    if item_id is not None:
+        file_query = file_query.where(BookFile.ingest_item_id == item_id)
+        cover_query = cover_query.where(Cover.ingest_item_id == item_id)
+    files = (await session.scalars(file_query)).all()
+    covers = (await session.scalars(cover_query)).all()
+    for path in [f.path for f in files] + [c.path for c in covers]:
+        await remove_quietly(where.op, where.full(path))
+    freed = sum(f.size for f in files) + sum(c.size for c in covers)
+    if item_id is None:
+        folders = {book.folder} | {posixpath.dirname(f.path) for f in files}
+        for folder in folders:
+            if folder:
+                await remove_quietly(where.op, where.full(f"{folder}/{opf.SIDECAR}"))
+                await remove_empty_folders(where, folder)
+        await session.execute(delete(Book).where(Book.id == book_id))
+    else:
+        await session.execute(delete(BookFile).where(BookFile.id.in_([f.id for f in files])))
+        await session.execute(delete(Cover).where(Cover.id.in_([c.id for c in covers])))
+    await charge(session, where.repo, -freed)
+    await session.commit()
+    return freed
+
+
 async def delete_book(
     session: AsyncSession, box: SecretBox, user: User, book_id: uuid.UUID
 ) -> None:
     """Delete a book and its files (manage permission). It is marked first, so it disappears at
-    once and a repeated request finishes a deletion that was interrupted."""
+    once and a repeated request finishes a deletion that was interrupted. A book still being
+    organised can't be deleted, unless its organise job has stopped for good."""
     book = await session.get(Book, book_id, populate_existing=True)
     if book is None:
         raise NotFound()
     acc = await repos.access(session, user, book.repo_id, Permission.MANAGE)
-    marked = await session.execute(
-        update(Book)
-        .where(Book.id == book_id, Book.status.in_((BookStatus.READY, BookStatus.DELETING)))
-        .values(status=BookStatus.DELETING)
-        .execution_options(synchronize_session=False)
-    )
-    if _rowcount(marked) != 1:
+    if not await mark_deleting(session, book_id):
         raise Conflict("the book is still being organised")
     await session.commit()
-    where = await place(session, box, acc.repo)
-    files = (await session.scalars(select(BookFile).where(BookFile.book_id == book_id))).all()
-    covers = (await session.scalars(select(Cover).where(Cover.book_id == book_id))).all()
-    folders = {book.folder} | {posixpath.dirname(f.path) for f in files}
-    for path in [f.path for f in files] + [c.path for c in covers]:
-        await remove_quietly(where.op, where.full(path))
-    for folder in folders:
-        if folder:
-            await remove_quietly(where.op, where.full(f"{folder}/{opf.SIDECAR}"))
-            await remove_empty_folders(where, folder)
-    freed = sum(f.size for f in files) + sum(c.size for c in covers)
-    await session.execute(delete(Book).where(Book.id == book_id))
-    await charge(session, acc.repo, -freed)
-    await session.commit()
+    await purge(session, await place(session, box, acc.repo), book_id)

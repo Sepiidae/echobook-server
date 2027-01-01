@@ -2,7 +2,7 @@
 
 Revision ID: 5182ad8aa5e7
 Revises: f9e609a0ecd5
-Create Date: 2027-01-01 15:23:16.020953
+Create Date: 2027-01-01 15:58:50.218916
 """
 
 from collections.abc import Sequence
@@ -130,6 +130,7 @@ def upgrade() -> None:
         sa.Column("chapters", sa.JSON(), nullable=False),
         sa.Column("toc", sa.JSON(), nullable=False),
         sa.Column("media_overlays", sa.Boolean(), nullable=False),
+        sa.Column("ingest_item_id", sa.Uuid(), nullable=True),
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("created_at", echobook_server.db.UtcDateTime(timezone=True), nullable=False),
         sa.Column("updated_at", echobook_server.db.UtcDateTime(timezone=True), nullable=False),
@@ -140,6 +141,9 @@ def upgrade() -> None:
         sa.UniqueConstraint("book_id", "path", name=op.f("uq_book_file_book_id_path")),
     )
     with op.batch_alter_table("book_file", schema=None) as batch_op:
+        batch_op.create_index(
+            batch_op.f("ix_book_file_ingest_item_id"), ["ingest_item_id"], unique=False
+        )
         batch_op.create_index(batch_op.f("ix_book_file_sha256"), ["sha256"], unique=False)
 
     op.create_table(
@@ -154,6 +158,7 @@ def upgrade() -> None:
         sa.Column("width", sa.Integer(), nullable=True),
         sa.Column("height", sa.Integer(), nullable=True),
         sa.Column("sha256", sa.String(length=64), nullable=False),
+        sa.Column("ingest_item_id", sa.Uuid(), nullable=True),
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("created_at", echobook_server.db.UtcDateTime(timezone=True), nullable=False),
         sa.Column("updated_at", echobook_server.db.UtcDateTime(timezone=True), nullable=False),
@@ -163,6 +168,11 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id", name=op.f("pk_cover")),
         sa.UniqueConstraint("book_id", "kind", name=op.f("uq_cover_book_id_kind")),
     )
+    with op.batch_alter_table("cover", schema=None) as batch_op:
+        batch_op.create_index(
+            batch_op.f("ix_cover_ingest_item_id"), ["ingest_item_id"], unique=False
+        )
+
     op.create_table(
         "ingest_item",
         sa.Column("repo_id", sa.Uuid(), nullable=False),
@@ -183,6 +193,7 @@ def upgrade() -> None:
         sa.Column("reviewed_by", sa.Uuid(), nullable=True),
         sa.Column("reviewed_at", echobook_server.db.UtcDateTime(timezone=True), nullable=True),
         sa.Column("error", sa.Text(), nullable=False),
+        sa.Column("retryable", sa.Boolean(), nullable=False),
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("created_at", echobook_server.db.UtcDateTime(timezone=True), nullable=False),
         sa.Column("updated_at", echobook_server.db.UtcDateTime(timezone=True), nullable=False),
@@ -231,6 +242,7 @@ def upgrade() -> None:
         sa.Column("sha256", sa.String(length=64), nullable=True),
         sa.Column("role", sa.String(length=16), nullable=True),
         sa.Column("target_path", sa.String(length=700), nullable=True),
+        sa.Column("target_position", sa.Integer(), nullable=True),
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.ForeignKeyConstraint(
             ["item_id"],

@@ -83,6 +83,9 @@ class IngestItem(IdMixin, TimestampMixin, Base):
     )
     reviewed_at: Mapped[datetime | None]
     error: Mapped[str] = mapped_column(Text, default="")
+    # Whether a failed item's job may run again (its staged files are kept meanwhile). False
+    # once a failure can't be fixed by trying again (a wrong format, no space left).
+    retryable: Mapped[bool] = mapped_column(default=True)
 
 
 class IngestFile(IdMixin, Base):
@@ -104,3 +107,4 @@ class IngestFile(IdMixin, Base):
     # Its name in the book's folder, chosen by the organise job once, before the copy starts,
     # so a resumed job copies to the same place.
     target_path: Mapped[str | None] = mapped_column(String(700))
+    target_position: Mapped[int | None]
