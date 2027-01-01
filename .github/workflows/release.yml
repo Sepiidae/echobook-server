@@ -90,11 +90,13 @@ jobs:
         if: runner.os == 'Windows'
         shell: bash
         run: |
-          dotnet tool install --global wix
+          # WiX 7 needs its Open Source Maintenance Fee EULA accepted (-acceptEula wix7). The
+          # maintainer accepted it; see AGENTS.md. ci.yml builds with the same version.
+          dotnet tool install --global wix --version 7.0.1
           curl -fsSL -o dist/echobook/echobook-service.exe https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW-x64.exe
           cp packaging/windows/echobook-service.xml dist/echobook/
           mkdir -p out
-          wix build packaging/windows/echobook-server.wxs -d Version=$VERSION -o out/echobook-server-$VERSION-x64.msi
+          wix build -acceptEula wix7 packaging/windows/echobook-server.wxs -d Version=$VERSION -o out/echobook-server-$VERSION-x64.msi
       - name: Package (.tar.gz)
         if: runner.os == 'macOS'
         run: mkdir -p out && tar -C dist -czf out/echobook-server-$VERSION-macos-arm64.tar.gz echobook

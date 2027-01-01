@@ -74,6 +74,23 @@ jobs:
         run: uv run pytest -q
         env: { ECHOBOOK_TEST_DATABASE_URL: "mysql+aiomysql://root:test@127.0.0.1:3306/echobook" }
 
+  msi:
+    name: MSI package builds
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the MSI from a stand-in frozen build
+        shell: bash
+        run: |
+          # The real frozen build takes minutes; the package only needs files to include.
+          mkdir -p dist/echobook
+          echo stand-in > dist/echobook/echobook.exe
+          echo stand-in > dist/echobook/echobook-service.exe
+          cp packaging/windows/echobook-service.xml dist/echobook/
+          dotnet tool install --global wix --version 7.0.1
+          wix build -acceptEula wix7 packaging/windows/echobook-server.wxs -d Version=0.0.0 -o test.msi
+          ls -l test.msi
+
   audit:
     name: Dependency audit
     runs-on: ubuntu-latest
@@ -128,12 +145,12 @@ jobs:
 
   passed:
     name: CI passed
-    needs: [test, databases, audit, docker]
+    needs: [test, databases, msi, audit, docker]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: All jobs passed
         run: |
-          if [ "${{ needs.test.result }}" != "success" ] || [ "${{ needs.databases.result }}" != "success" ] || [ "${{ needs.audit.result }}" != "success" ] || [ "${{ needs.docker.result }}" != "success" ]; then
-            echo "::error::test=${{ needs.test.result }} databases=${{ needs.databases.result }} audit=${{ needs.audit.result }} docker=${{ needs.docker.result }}"; exit 1
+          if [ "${{ needs.test.result }}" != "success" ] || [ "${{ needs.databases.result }}" != "success" ] || [ "${{ needs.msi.result }}" != "success" ] || [ "${{ needs.audit.result }}" != "success" ] || [ "${{ needs.docker.result }}" != "success" ]; then
+            echo "::error::test=${{ needs.test.result }} databases=${{ needs.databases.result }} msi=${{ needs.msi.result }} audit=${{ needs.audit.result }} docker=${{ needs.docker.result }}"; exit 1
           fi

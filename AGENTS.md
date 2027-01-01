@@ -69,3 +69,7 @@ Never put secrets, tokens, personal data or anyone's library contents in issues,
   first.** A tag publishes Docker images, the MSI, deb and rpm packages, and the update feed that
   installed servers upgrade from.
 - Never change the MSI `UpgradeCode` in `packaging/windows/`.
+- Prefer build tools that are free without conditions. Exception, decided by the maintainer on
+  2027-01-01: WiX 7 (pinned, 7.0.1) under its Open Source Maintenance Fee EULA, accepted with
+  `-acceptEula wix7`. The fee applies from US$10,000 a year in gross revenue; if the project or
+  its owner gets near that, tell the maintainer. Don't accept any other fee EULA without asking.
