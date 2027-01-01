@@ -25,6 +25,10 @@ Never put secrets, tokens, personal data or anyone's library contents in issues,
 - After changing any route or model, regenerate the contract and commit it:
   `uv run echobook openapi > openapi/v1.json`. CI fails if it is stale.
 - Use a scratch data directory (`ECHOBOOK_DATA_DIR=$(mktemp -d)`), never a real one.
+- Schema changes: edit the models in `src/echobook_server/models/`, then
+  `ECHOBOOK_DATA_DIR=$(mktemp -d) uv run alembic revision --autogenerate -m "<what>"`, read and fix
+  the generated file, and run the tests on all three databases: set `ECHOBOOK_TEST_DATABASE_URL`
+  to `postgresql+asyncpg://...` or `mysql+aiomysql://...` (see the `databases` job in CI).
 
 ## Rules that keep the system working
 

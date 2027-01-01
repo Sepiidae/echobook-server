@@ -14,7 +14,7 @@ def test_explicit_url_wins() -> None:
 
 
 def test_dlna_off_by_default() -> None:
-    assert Settings().dlna_enabled is False
+    assert Settings(_env_file=None).dlna_enabled is False  # type: ignore[call-arg]
     assert not dlna_shares_repo(Settings(), repo_dlna_enabled=True)
 
 
