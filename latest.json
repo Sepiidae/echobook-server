@@ -1,0 +1,37 @@
+{
+  "version": "0.2.2",
+  "assets": {
+    "echobook-openapi-v1.json": {
+      "url": "https://github.com/Sepiidae/echobook-server/releases/download/v0.2.2/echobook-openapi-v1.json",
+      "sha256": "d6f470fb83a2d8bbaae19959358148987e24346205648ead281a5de0d79dbb08"
+    },
+    "echobook-server-0.2.2-1.aarch64.rpm": {
+      "url": "https://github.com/Sepiidae/echobook-server/releases/download/v0.2.2/echobook-server-0.2.2-1.aarch64.rpm",
+      "sha256": "3f7da917c5805cf633f49c8a4290d9466fbbf6357d8fec34fe290c95deff4fc3"
+    },
+    "echobook-server-0.2.2-1.x86_64.rpm": {
+      "url": "https://github.com/Sepiidae/echobook-server/releases/download/v0.2.2/echobook-server-0.2.2-1.x86_64.rpm",
+      "sha256": "e7fc7697e6f432e33bcbd0849ec3ce290fb7ee299c07185bb50b8111e16beb95"
+    },
+    "echobook-server-0.2.2-macos-arm64.tar.gz": {
+      "url": "https://github.com/Sepiidae/echobook-server/releases/download/v0.2.2/echobook-server-0.2.2-macos-arm64.tar.gz",
+      "sha256": "e5d355faf161d7917e3ea9a869d50857e69744ad43d38885749de52e5e0007fa"
+    },
+    "echobook-server-0.2.2-x64.msi": {
+      "url": "https://github.com/Sepiidae/echobook-server/releases/download/v0.2.2/echobook-server-0.2.2-x64.msi",
+      "sha256": "2f5c621f06e3b2ab3a120e1e95b6aee9b5c5f6d1ddfd2b545d2687af96186441"
+    },
+    "echobook-server-0.2.2-x64.wixpdb": {
+      "url": "https://github.com/Sepiidae/echobook-server/releases/download/v0.2.2/echobook-server-0.2.2-x64.wixpdb",
+      "sha256": "48a8a48b786a4b13db2dfe03bfffb94ca7712663d8d9619d541607d873a15cc3"
+    },
+    "echobook-server_0.2.2_amd64.deb": {
+      "url": "https://github.com/Sepiidae/echobook-server/releases/download/v0.2.2/echobook-server_0.2.2_amd64.deb",
+      "sha256": "acbe7aa00229f2ff9cc66ab10f6ca30735c286c25bcdead1bd937bdb4c4661eb"
+    },
+    "echobook-server_0.2.2_arm64.deb": {
+      "url": "https://github.com/Sepiidae/echobook-server/releases/download/v0.2.2/echobook-server_0.2.2_arm64.deb",
+      "sha256": "3754f470db0c5df1b238d4dcba35172e5c19b624e83ad19fa233e2ecb341a4a9"
+    }
+  }
+}

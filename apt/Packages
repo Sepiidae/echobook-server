@@ -1,0 +1,28 @@
+Package: echobook-server
+Version: 0.2.2
+Architecture: arm64
+Maintainer: Sepiidae <noreply@github.com>
+Installed-Size: 157636
+Filename: ./echobook-server_0.2.2_arm64.deb
+Size: 66835216
+MD5sum: 5654bfc9551945214830c94b3e4f8aed
+SHA1: 346335a2cd148ea4411239c17bdece997a78c9b2
+SHA256: 3754f470db0c5df1b238d4dcba35172e5c19b624e83ad19fa233e2ecb341a4a9
+Priority: optional
+Homepage: https://github.com/Sepiidae/echobook-server
+Description: EchoBook REST API server for ebooks and audiobooks
+
+Package: echobook-server
+Version: 0.2.2
+Architecture: amd64
+Maintainer: Sepiidae <noreply@github.com>
+Installed-Size: 168064
+Filename: ./echobook-server_0.2.2_amd64.deb
+Size: 70051170
+MD5sum: 0335c68ff4f2a72f5d4cc5825a451bb2
+SHA1: 3a56f25ffb60b24873475b33620dd1a688be4934
+SHA256: acbe7aa00229f2ff9cc66ab10f6ca30735c286c25bcdead1bd937bdb4c4661eb
+Priority: optional
+Homepage: https://github.com/Sepiidae/echobook-server
+Description: EchoBook REST API server for ebooks and audiobooks
+

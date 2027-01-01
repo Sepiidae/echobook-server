@@ -1,0 +1,5 @@
+[echobook-server]
+name=EchoBook Server
+baseurl=https://Sepiidae.github.io/echobook-server/rpm
+enabled=1
+gpgcheck=0
