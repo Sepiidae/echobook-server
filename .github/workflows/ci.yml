@@ -87,8 +87,8 @@ jobs:
           echo stand-in > dist/echobook/echobook.exe
           echo stand-in > dist/echobook/echobook-service.exe
           cp packaging/windows/echobook-service.xml dist/echobook/
-          dotnet tool install --global wix --version 5.0.2
-          wix build packaging/windows/echobook-server.wxs -d Version=0.0.0 -o test.msi
+          dotnet tool install --global wix --version 7.0.1
+          wix build -acceptEula wix7 packaging/windows/echobook-server.wxs -d Version=0.0.0 -o test.msi
           ls -l test.msi
 
   audit:
