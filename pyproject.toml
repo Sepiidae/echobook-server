@@ -41,3 +41,7 @@ mypy_path = "src"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff.lint.per-file-ignores]
+# WordPress post templates: long HTML lines are clearer unwrapped.
+"packaging/wordpress/*.py" = ["E501"]

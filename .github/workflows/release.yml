@@ -120,6 +120,23 @@ jobs:
         with:
           files: out/*
           generate_release_notes: true
+      - name: Announce on the website (WordPress)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WP_URL: ${{ vars.WP_URL }}
+          WP_USER: ${{ vars.WP_USER }}
+          WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
+        run: |
+          if [ -z "$WP_URL" ] || [ -z "$WP_USER" ] || [ -z "$WP_APP_PASSWORD" ]; then
+            echo "::warning::WP_URL, WP_USER or WP_APP_PASSWORD is not set; the release was not announced on the website"; exit 0
+          fi
+          gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --json body,assets > release.json || echo '{}' > release.json
+          # A website problem shouldn't fail the release: warn instead.
+          python3 packaging/wordpress/announce.py "$GITHUB_REF_NAME" --release-json release.json \
+            --product "EchoBook Server" --slug "echobook-server" \
+            --blurb "EchoBook is a free, open-source, self-hosted library for ebooks and audiobooks. The server stores and organises your books, extracts their metadata, and syncs reading and listening progress." \
+            --docker "ghcr.io/sepiidae/echobook-server" \
+            || echo "::warning::the website announcement failed; post it with packaging/wordpress/announce.py"
       - name: Update feed (latest.json) and apt/dnf repositories on gh-pages
         run: packaging/repo/publish.sh "${{ needs.version.outputs.version }}" out
         env:
