@@ -68,7 +68,11 @@ def _approved_and_failed(world: World, files: list[tuple[str, bytes]]) -> dict[s
     item = world.upload(files)
     world.wait(item, "needs_review")
     assert world.approve(item).status_code == 200
-    return world.wait(item, "failed")
+    failed = world.wait(item, "failed")
+    # The item turns "failed" just before the job gives back what it staged or half-added, so
+    # wait for the job itself to finish before looking at storage or quota.
+    world.wait_job(failed["job_id"])
+    return world.item(item)
 
 
 # -- 1. a half-made book is never stuck -------------------------------------------------------
