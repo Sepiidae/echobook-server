@@ -30,6 +30,29 @@ database. Each server process runs a worker (`ECHOBOOK_WORKERS` slots, 2 by defa
 off). To run workers apart from the API, start `echobook worker` processes against the same
 database: any number of replicas and workers can share the queue.
 
+## DLNA (TVs, speakers and DLNA apps)
+
+EchoBook can act as a DLNA/UPnP media server, so devices on your local network can browse
+audiobooks by repo, author, series and book, and show covers and comic pages. It is **off by
+default, at two levels**: turn it on for the server with `ECHOBOOK_DLNA_ENABLED=true`, then the
+owner of each repo turns it on for that repo. A repo is visible only when both are on.
+
+**DLNA has no authentication.** Anyone on your LAN who can reach the DLNA port can browse and play
+the shared repos. So EchoBook:
+
+- runs DLNA on its own port (`ECHOBOOK_DLNA_PORT`, 8200), never on the API's port, so a reverse
+  proxy in front of the API doesn't expose it;
+- listens only on the interfaces in `ECHOBOOK_DLNA_INTERFACES` (IPv4 addresses as JSON, such as
+  `'["192.168.1.10"]'`), or else on the private address of the default route. It logs a warning if
+  you bind it to a public address;
+- answers only private, link-local and loopback client addresses, and SSDP only on those
+  interfaces (multicast TTL `ECHOBOOK_DLNA_MULTICAST_TTL`, 2 by default);
+- serves media only through unguessable per-item tokens, and only while the repo is still shared.
+
+Don't forward the DLNA port or UDP 1900 to the internet. DLNA needs multicast, so in Docker use
+`network_mode: host`. Other settings: `ECHOBOOK_DLNA_NAME` (the name devices show) and
+`ECHOBOOK_DLNA_UUID`.
+
 ## Related repositories
 
 - [echobook](https://github.com/Sepiidae/echobook): plan, Helm chart, docker-compose

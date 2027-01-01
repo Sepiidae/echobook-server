@@ -28,6 +28,14 @@ class Settings(BaseSettings):
     # DLNA/UPnP sharing is off unless the admin turns it on for this server AND the repo owner
     # turns it on for each repo (repo.dlna_enabled, also false by default). Both are required.
     dlna_enabled: bool = False
+    # DLNA has no authentication, so it runs on its own port and only on LAN interfaces: the IPv4
+    # addresses listed here as JSON (ECHOBOOK_DLNA_INTERFACES='["192.168.1.10"]'), or else the
+    # private address of the default route. Never expose this port to the internet.
+    dlna_interfaces: list[str] = Field(default_factory=list)
+    dlna_port: int = Field(default=8200, ge=1, le=65535)
+    dlna_name: str = "EchoBook"  # what TVs and apps list the server as
+    dlna_multicast_ttl: int = Field(default=2, ge=1, le=255)  # SSDP hops; 2 is UPnP 1.1's default
+    dlna_uuid: str = ""  # the device UUID; derived from the host name and data dir when empty
     # ffmpeg and ffprobe make audiobooks (text to speech). They are external programs found on
     # PATH unless these name them; EchoBook doesn't bundle them.
     ffmpeg_path: str = ""
