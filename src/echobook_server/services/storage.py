@@ -22,7 +22,7 @@ from ..models import (
 )
 from ..security.crypto import SecretBox
 from ..storage import backends
-from .auth import Conflict, InvalidInput
+from .auth import Conflict, InvalidInput, mfa_enabled
 from .orgs import Forbidden, NotFound
 
 
@@ -86,10 +86,25 @@ async def get_location(session: AsyncSession, location_id: uuid.UUID) -> Storage
     return location
 
 
-def _principal_filter(user: User) -> Any:
-    """Grants that apply to a user: to them, to a group they're in, to an org they're in."""
-    my_groups = select(GroupMember.group_id).where(GroupMember.user_id == user.id)
+async def _my_groups_and_orgs(session: AsyncSession, user: User) -> tuple[Any, Any]:
+    """Subqueries for the user's groups and organizations. An organization that requires
+    two-factor sign-in (and its groups) counts only once the user has turned it on."""
+    my_groups = (
+        select(GroupMember.group_id)
+        .join(Group, Group.id == GroupMember.group_id)
+        .where(GroupMember.user_id == user.id)
+    )
     my_orgs = select(OrgMember.org_id).where(OrgMember.user_id == user.id)
+    if not await mfa_enabled(session, user):
+        strict = select(Organization.id).where(Organization.require_mfa)
+        my_groups = my_groups.where(Group.org_id.not_in(strict))
+        my_orgs = my_orgs.where(OrgMember.org_id.not_in(strict))
+    return my_groups, my_orgs
+
+
+async def _principal_filter(session: AsyncSession, user: User) -> Any:
+    """Grants that apply to a user: to them, to a group they're in, to an org they're in."""
+    my_groups, my_orgs = await _my_groups_and_orgs(session, user)
     return or_(
         StorageGrant.user_id == user.id,
         StorageGrant.group_id.in_(my_groups),
@@ -101,7 +116,7 @@ async def visible_locations(session: AsyncSession, user: User) -> list[StorageLo
     """Admins see every location; others see what they own or have been granted."""
     query = select(StorageLocation).order_by(StorageLocation.name)
     if not user.is_admin:
-        granted = select(StorageGrant.location_id).where(_principal_filter(user))
+        granted = select(StorageGrant.location_id).where(await _principal_filter(session, user))
         query = query.where(
             or_(StorageLocation.owner_user_id == user.id, StorageLocation.id.in_(granted))
         )
@@ -188,12 +203,8 @@ async def grant_for_repo(
     if org_id is None:
         if location.owner_user_id == user.id:
             return None
-        where = or_(
-            StorageGrant.user_id == user.id,
-            StorageGrant.group_id.in_(
-                select(GroupMember.group_id).where(GroupMember.user_id == user.id)
-            ),
-        )
+        my_groups, _ = await _my_groups_and_orgs(session, user)
+        where = or_(StorageGrant.user_id == user.id, StorageGrant.group_id.in_(my_groups))
     else:
         if location.owner_org_id == org_id:
             return None

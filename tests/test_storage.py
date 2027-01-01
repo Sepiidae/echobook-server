@@ -99,6 +99,8 @@ def test_grants_to_users_groups_and_orgs(client: TestClient, tmp_path: Path) -> 
     assert direct.status_code == 201 and direct.json()["quota_bytes"] == 5
     assert client.post(grants, headers=bearer(admin), json={"user_id": ann_id}).status_code == 409
     assert visible(ann) == ["Shelf"] and visible(bob) == []
+    (seen,) = client.get("/api/v1/storage", headers=bearer(ann)).json()
+    assert seen["config"] is None and seen["last_error"] is None  # no server paths for users
 
     # to a group, and to a whole organization
     org = client.post(
@@ -124,7 +126,9 @@ def test_grants_to_users_groups_and_orgs(client: TestClient, tmp_path: Path) -> 
 
     # change and remove
     gid = direct.json()["id"]
-    changed = client.patch(f"{grants}/{gid}", headers=bearer(admin), json={"quota_bytes": None})
+    same = client.patch(f"{grants}/{gid}", headers=bearer(admin), json={})
+    assert same.status_code == 200 and same.json()["quota_bytes"] == 5  # {} changes nothing
+    changed = client.patch(f"{grants}/{gid}", headers=bearer(admin), json={"clear_quota": True})
     assert changed.status_code == 200 and changed.json()["quota_bytes"] is None
     assert client.delete(f"{grants}/{gid}", headers=bearer(admin)).status_code == 204
     assert visible(ann) == []
@@ -214,3 +218,22 @@ def test_deleting_a_user_removes_their_grants(client: TestClient, tmp_path: Path
     client.post(grants, headers=bearer(admin), json={"user_id": ann_id})
     client.delete(f"/api/v1/users/{ann_id}", headers=bearer(admin))
     assert client.get(grants, headers=bearer(admin)).json() == []
+
+
+def test_grants_through_an_mfa_org_need_mfa(client: TestClient, tmp_path: Path) -> None:
+    admin = admin_tokens(client)
+    bob_id, bob = _user(client, admin, "bob")
+    shelf = _location(client, admin, tmp_path / "shelf")
+    org = client.post(
+        "/api/v1/orgs", headers=bearer(admin), json={"name": "Family", "slug": "family"}
+    ).json()["id"]
+    client.post(f"/api/v1/orgs/{org}/members", headers=bearer(admin), json={"username": "bob"})
+    group = client.post(
+        f"/api/v1/orgs/{org}/groups", headers=bearer(admin), json={"name": "G"}
+    ).json()["id"]
+    client.put(f"/api/v1/orgs/{org}/groups/{group}/members/{bob_id}", headers=bearer(admin))
+    grants = f"/api/v1/storage/{shelf['id']}/grants"
+    client.post(grants, headers=bearer(admin), json={"group_id": group})
+    assert len(client.get("/api/v1/storage", headers=bearer(bob)).json()) == 1
+    client.patch(f"/api/v1/orgs/{org}", headers=bearer(admin), json={"require_mfa": True})
+    assert client.get("/api/v1/storage", headers=bearer(bob)).json() == []

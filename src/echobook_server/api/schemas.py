@@ -165,13 +165,13 @@ class StorageOut(BaseModel):
     id: uuid.UUID
     name: str
     kind: str
-    config: dict[str, Any]  # never includes credentials
+    config: dict[str, Any] | None  # for administrators only; never includes credentials
     scope: Literal["server", "user", "org"]
     quota_bytes: int | None
     used_bytes: int
     healthy: bool
     last_checked_at: datetime | None
-    last_error: str
+    last_error: str | None  # for administrators only
 
 
 class NewStorage(BaseModel):
@@ -207,4 +207,7 @@ class NewGrant(BaseModel):
 
 
 class GrantPatch(BaseModel):
-    quota_bytes: int | None = Field(default=None, ge=0)  # None: no limit beyond the location's
+    """Omitted fields stay as they are."""
+
+    quota_bytes: int | None = Field(default=None, ge=0)
+    clear_quota: bool = False  # set to remove the grant's quota (the location's still applies)

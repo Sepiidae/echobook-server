@@ -14,7 +14,8 @@ from .schemas import GrantOut, GrantPatch, NewGrant, NewStorage, StorageOut, Sto
 router = APIRouter(prefix="/api/v1/storage", tags=["storage"])
 
 
-def _out(location: StorageLocation) -> StorageOut:
+def _out(location: StorageLocation, admin: bool) -> StorageOut:
+    """Only administrators see server paths and error details."""
     scope: Literal["server", "user", "org"] = "server"
     if location.owner_user_id:
         scope = "user"
@@ -24,13 +25,13 @@ def _out(location: StorageLocation) -> StorageOut:
         id=location.id,
         name=location.name,
         kind=location.kind,
-        config=location.config,
+        config=location.config if admin else None,
         scope=scope,
         quota_bytes=location.quota_bytes,
         used_bytes=location.used_bytes,
         healthy=location.healthy,
         last_checked_at=location.last_checked_at,
-        last_error=location.last_error,
+        last_error=location.last_error if admin else None,
     )
 
 
@@ -49,7 +50,7 @@ def _grant_out(row: StorageGrant) -> GrantOut:
 @router.get("")
 async def list_storage(user: CurrentUser, session: Session) -> list[StorageOut]:
     """Locations you can keep repos on (administrators see all of them)."""
-    return [_out(loc) for loc in await storage.visible_locations(session, user)]
+    return [_out(loc, user.is_admin) for loc in await storage.visible_locations(session, user)]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -63,13 +64,13 @@ async def create_storage(
             session, box, body.name, body.kind, body.config, body.quota_bytes
         )
     await session.commit()
-    return _out(location)
+    return _out(location, True)
 
 
 @router.get("/{location_id}")
 async def get_storage(location_id: uuid.UUID, user: CurrentUser, session: Session) -> StorageOut:
     async with service_errors(session):
-        return _out(await storage.visible_location(session, user, location_id))
+        return _out(await storage.visible_location(session, user, location_id), user.is_admin)
 
 
 @router.patch("/{location_id}")
@@ -88,7 +89,7 @@ async def update_storage(
         elif body.quota_bytes is not None:
             location.quota_bytes = body.quota_bytes
     await session.commit()
-    return _out(location)
+    return _out(location, True)
 
 
 @router.post("/{location_id}/check")
@@ -100,7 +101,7 @@ async def check_storage(
         location = await storage.get_location(session, location_id)
     await storage.check(session, box, location)
     await session.commit()
-    return _out(location)
+    return _out(location, True)
 
 
 @router.delete("/{location_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -144,7 +145,10 @@ async def update_grant(
 ) -> GrantOut:
     async with service_errors(session):
         row = await storage.get_grant(session, location_id, grant_id)
-        storage.set_grant_quota(row, body.quota_bytes)
+        if body.clear_quota:
+            storage.set_grant_quota(row, None)
+        elif body.quota_bytes is not None:
+            storage.set_grant_quota(row, body.quota_bytes)
     await session.commit()
     return _grant_out(row)
 

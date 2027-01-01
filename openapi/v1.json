@@ -110,7 +110,13 @@
         "type": "object"
       },
       "GrantPatch": {
+        "description": "Omitted fields stay as they are.",
         "properties": {
+          "clear_quota": {
+            "default": false,
+            "title": "Clear Quota",
+            "type": "boolean"
+          },
           "quota_bytes": {
             "anyOf": [
               {
@@ -806,9 +812,16 @@
       "StorageOut": {
         "properties": {
           "config": {
-            "additionalProperties": true,
-            "title": "Config",
-            "type": "object"
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config"
           },
           "healthy": {
             "title": "Healthy",
@@ -836,8 +849,15 @@
             "title": "Last Checked At"
           },
           "last_error": {
-            "title": "Last Error",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
           },
           "name": {
             "title": "Name",
