@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import text
 
-from . import __version__, migrate
+from . import __version__, dlna, migrate
 from .api import auth as auth_api
 from .api import jobs as jobs_api
 from .api import me as me_api
@@ -58,7 +58,8 @@ def create_app(settings: Settings | None = None, registry: Registry | None = Non
         if settings.auto_migrate:
             await migrate.upgrade(engine)
         secret = settings.secret_key.get_secret_value() if settings.secret_key else None
-        box = SecretBox(load_master_key(secret, settings.data_dir))
+        master_key = load_master_key(secret, settings.data_dir)
+        box = SecretBox(master_key)
         maker = make_sessionmaker(engine)
         app.state.engine = engine
         app.state.sessionmaker = maker
@@ -78,9 +79,15 @@ def create_app(settings: Settings | None = None, registry: Registry | None = Non
                     limits=settings.job_limits,
                 )
                 app.state.worker.start()
+        # Setting-gated: off unless ECHOBOOK_DLNA_ENABLED. A provider over the book tables can be
+        # put in app.state.dlna_provider; until then the tree is empty.
+        provider = getattr(app.state, "dlna_provider", None)
+        app.state.dlna = await dlna.start_if_enabled(settings, master_key, provider)
         try:
             yield
         finally:
+            if app.state.dlna is not None:
+                await app.state.dlna.stop()
             if app.state.worker is not None:
                 await app.state.worker.stop()
             await engine.dispose()

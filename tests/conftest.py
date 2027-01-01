@@ -13,6 +13,7 @@ from sqlalchemy import MetaData
 from echobook_server.app import create_app
 from echobook_server.config import Settings
 from echobook_server.db import make_engine
+from echobook_server.dlna import DlnaServer
 
 EXTERNAL_DB = os.environ.get("ECHOBOOK_TEST_DATABASE_URL", "")
 
@@ -24,6 +25,23 @@ async def _wipe(url: str) -> None:
         await connection.run_sync(meta.reflect)
         await connection.run_sync(meta.drop_all)
     await engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def no_dlna_network(monkeypatch: pytest.MonkeyPatch) -> list[DlnaServer]:
+    """Tests never bind DLNA ports or send multicast. Returns the servers that were "started"."""
+    started: list[DlnaServer] = []
+
+    async def start(self: DlnaServer) -> None:
+        started.append(self)
+
+    async def stop(self: DlnaServer) -> None:
+        if self in started:
+            started.remove(self)
+
+    monkeypatch.setattr(DlnaServer, "start", start)
+    monkeypatch.setattr(DlnaServer, "stop", stop)
+    return started
 
 
 @pytest.fixture
