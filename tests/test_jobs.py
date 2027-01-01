@@ -5,7 +5,7 @@ import asyncio
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
@@ -13,7 +13,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from echobook_server import migrate
-from echobook_server.db import make_engine, make_sessionmaker, utcnow
+from echobook_server.db import db_now, make_engine, make_sessionmaker, utcnow
 from echobook_server.jobs import (
     JobContext,
     JobFailed,
@@ -107,6 +107,20 @@ class Kit:
                 return await action(session, owner, job_id, *args)
             finally:
                 await session.commit()
+
+    async def db_time(self) -> datetime:
+        async with self.maker() as session:
+            now = await session.scalar(select(db_now()))
+            assert now is not None
+            return now
+
+    async def wait_started(self, key: str, run: "asyncio.Task[Any]") -> None:
+        """Wait for a task to start, failing at once (not at the timeout) if the run ends first."""
+        started = asyncio.create_task(self.started.setdefault(key, asyncio.Event()).wait())
+        done, _ = await asyncio.wait({started, run}, return_when=asyncio.FIRST_COMPLETED)
+        if started not in done:
+            started.cancel()
+            raise AssertionError(f"the run ended before {key} started: {run.result()!r}")
 
     async def expire_lease(self, job_id: uuid.UUID) -> None:
         async with self.maker() as session:
@@ -268,10 +282,18 @@ def test_heartbeats_keep_the_lease(database_url: str) -> None:
     async def test(k: Kit) -> None:
         job_id = await k.enqueue(1)
         k.gates["t0"] = asyncio.Event()
-        first = k.worker(lease_seconds=0.3)
+        # Renewed every second: a run only loses this lease if it stalls for two. (A lease of a
+        # fraction of a second was lost for real on a slow CI runner, before the first task.)
+        first = k.worker(lease_seconds=3)
         run = asyncio.create_task(first.run_once())
-        await k.started.setdefault("t0", asyncio.Event()).wait()
-        await asyncio.sleep(0.8)  # well past the first lease
+        await k.wait_started("t0", run)
+        leased_until = (await k.job(job_id)).lease_expires_at
+        assert leased_until is not None
+        # Wait, by the database's clock, until that lease would have run out.
+        while await k.db_time() <= leased_until:
+            await asyncio.sleep(0.1)
+        job = await k.job(job_id)
+        assert job.lease_expires_at is not None and job.lease_expires_at > leased_until
         assert await k.worker().claim() is None
         k.gates["t0"].set()
         assert await run
