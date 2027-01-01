@@ -363,3 +363,42 @@ def test_secret_box(tmp_path: Path) -> None:
         box.open(sealed, "another-purpose")
     with pytest.raises(ValueError):
         load_master_key("too short", tmp_path)
+
+
+def test_mfa_ticket_dies_with_the_password(client: TestClient) -> None:
+    admin = admin_tokens(client)
+    secret, _ = _enable_totp(client, admin)
+    ticket = _mfa_ticket(client)
+    me = client.get("/api/v1/me", headers=bearer(admin)).json()
+    client.patch(
+        f"/api/v1/users/{me['id']}", headers=bearer(admin), json={"password": "reset meanwhile!"}
+    )
+    late = client.post(
+        "/api/v1/auth/login/mfa", json={"mfa_token": ticket, "code": _code(secret, 1)}
+    )
+    assert late.status_code == 401
+
+
+def test_code_guesses_behind_an_access_token_count(client: TestClient) -> None:
+    tokens = admin_tokens(client)
+    _enable_totp(client, tokens)
+    for _ in range(MAX_FAILURES):
+        client.post("/api/v1/me/recovery-codes", headers=bearer(tokens), json={"code": "123456"})
+    locked = client.post(
+        "/api/v1/me/recovery-codes", headers=bearer(tokens), json={"code": "123456"}
+    )
+    assert locked.status_code == 429
+
+
+def test_signing_key_loads_after_a_late_migration(settings: Settings) -> None:
+    settings.auto_migrate = False
+    with TestClient(create_app(settings)) as client:
+        assert client.post("/api/v1/auth/refresh", json={"refresh_token": "x"}).status_code == 503
+        monkey = pytest.MonkeyPatch()
+        monkey.setenv("ECHOBOOK_DATA_DIR", str(settings.data_dir))
+        monkey.setenv("ECHOBOOK_DATABASE_URL", settings.resolved_database_url())
+        try:
+            assert main(["migrate"]) == 0
+        finally:
+            monkey.undo()
+        assert client.post("/api/v1/auth/refresh", json={"refresh_token": "x"}).status_code == 401

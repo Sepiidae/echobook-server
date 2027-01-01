@@ -2,7 +2,6 @@
 
 from fastapi import APIRouter, status
 
-from ..models import User
 from ..security.tokens import InvalidToken
 from ..services import auth
 from .deps import Box, Issuer, Session, http_error, unauthorized, user_out
@@ -56,7 +55,9 @@ async def login(body: LoginRequest, session: Session, issuer: Issuer) -> LoginRe
         raise http_error(exc) from None
     if await auth.mfa_enabled(session, user):
         await session.commit()
-        ticket, _ = issuer.issue(user.id, "mfa")
+        # Tied to the password it followed: if the password changes, the ticket stops working.
+        pwd = str(await auth.password_credential_id(session, user))
+        ticket, _ = issuer.issue(user.id, "mfa", {"pwd": pwd})
         return LoginResult(mfa_required=True, mfa_token=ticket)
     pair = await auth.issue_session(session, issuer, user, body.device_name)
     await session.commit()
@@ -70,16 +71,18 @@ async def login_mfa(body: MfaRequest, session: Session, issuer: Issuer, box: Box
         claims = issuer.verify(body.mfa_token, "mfa")
     except InvalidToken:
         raise unauthorized("sign in again") from None
-    user = await session.get(User, claims.user_id)
-    if user is None or not user.is_active:
-        raise unauthorized("sign in again")
     try:
-        auth.check_not_locked(user)
-    except auth.AuthError as exc:
-        raise http_error(exc) from None
-    if not await auth.verify_second_factor(session, box, user, body.code):
-        auth.record_failure(user)
+        user = await auth.checked_user(session, claims.user_id)
+    except auth.LockedOut as exc:
         await session.commit()
+        raise http_error(exc) from None
+    except auth.AuthError:
+        raise unauthorized("sign in again") from None
+    if claims.extra.get("pwd") != str(await auth.password_credential_id(session, user)):
+        await session.commit()
+        raise unauthorized("sign in again")
+    if not await auth.verify_second_factor(session, box, user, body.code):
+        await session.commit()  # keep the failure count
         raise unauthorized("that code isn't right")
     pair = await auth.issue_session(session, issuer, user, body.device_name)
     await session.commit()

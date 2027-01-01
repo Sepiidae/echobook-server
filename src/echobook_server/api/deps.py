@@ -21,10 +21,17 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
         yield session
 
 
-def get_issuer(request: Request) -> TokenIssuer:
+async def get_issuer(request: Request) -> TokenIssuer:
     issuer: TokenIssuer | None = request.app.state.issuer
-    if issuer is None:  # started before the schema was migrated: restart after `echobook migrate`
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "the server isn't ready yet")
+    if issuer is None:  # started before `echobook migrate` finished: load the key once it has
+        from .. import migrate
+
+        engine = request.app.state.engine
+        if await migrate.current_revision(engine) != migrate.head_revision():
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "the server isn't ready yet")
+        async with request.app.state.sessionmaker() as session:
+            issuer = await auth.load_issuer(session, request.app.state.box)
+        request.app.state.issuer = issuer
     return issuer
 
 

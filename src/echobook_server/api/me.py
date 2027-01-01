@@ -4,8 +4,10 @@ import uuid
 
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from ..models import User
+from ..security.crypto import SecretBox
 from ..services import auth
 from .deps import Box, CurrentUser, Issuer, Session, http_error, unauthorized, user_out
 from .schemas import (
@@ -38,6 +40,30 @@ async def update_me(body: ProfilePatch, user: CurrentUser, session: Session) -> 
     return await user_out(session, user)
 
 
+async def guard(
+    session: Session,
+    box: SecretBox,
+    user: User,
+    *,
+    password: str | None = None,
+    code: str | None = None,
+) -> None:
+    """Check the user's password and/or second factor. Counts toward the sign-in lockout, so a
+    stolen access token can't be used to guess either."""
+    try:
+        await auth.checked_user(session, user.id)
+    except auth.AuthError as exc:
+        await session.commit()
+        raise http_error(exc) from None
+    if password is not None and not await auth.check_password(session, user, password):
+        await session.commit()
+        raise unauthorized("the password isn't right")
+    if code is not None and not await auth.verify_second_factor(session, box, user, code):
+        await session.commit()
+        raise unauthorized("that code isn't right")
+    auth.record_success(user)
+
+
 async def apply_profile(
     session: Session, user: User, display_name: str | None, email: str | None
 ) -> None:
@@ -50,15 +76,18 @@ async def apply_profile(
             if taken:
                 raise auth.Conflict("that email address is already used")
         user.email = mail
+        try:
+            await session.flush()
+        except IntegrityError:  # claimed by a concurrent request
+            raise auth.Conflict("that email address is already used") from None
 
 
 @router.post("/password")
 async def change_password(
-    body: PasswordChange, user: CurrentUser, session: Session, issuer: Issuer
+    body: PasswordChange, user: CurrentUser, session: Session, issuer: Issuer, box: Box
 ) -> Tokens:
     """Change the password. Every device is signed out; the answer signs this one back in."""
-    if not await auth.check_password(session, user, body.current_password):
-        raise unauthorized("the current password isn't right")
+    await guard(session, box, user, password=body.current_password)
     try:
         await auth.set_password(session, user, body.new_password)
     except auth.AuthError as exc:
@@ -97,10 +126,7 @@ async def confirm_totp(
 @router.delete("/totp", status_code=status.HTTP_204_NO_CONTENT)
 async def disable_totp(body: TotpDisable, user: CurrentUser, session: Session, box: Box) -> None:
     """Turn two-factor sign-in off. Needs the password and a current code or recovery code."""
-    if not await auth.check_password(session, user, body.password):
-        raise unauthorized("the password isn't right")
-    if not await auth.verify_second_factor(session, box, user, body.code):
-        raise unauthorized("that code isn't right")
+    await guard(session, box, user, password=body.password, code=body.code)
     await auth.disable_totp(session, user)
     await session.commit()
 
@@ -112,8 +138,7 @@ async def regenerate_recovery_codes(
     """Replace all recovery codes. Needs a current code."""
     if not await auth.mfa_enabled(session, user):
         raise HTTPException(status.HTTP_409_CONFLICT, "two-factor sign-in is off")
-    if not await auth.verify_second_factor(session, box, user, body.code):
-        raise unauthorized("that code isn't right")
+    await guard(session, box, user, code=body.code)
     codes = await auth.new_recovery_codes(session, user)
     await session.commit()
     return RecoveryCodes(codes=codes)

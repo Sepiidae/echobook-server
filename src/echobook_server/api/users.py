@@ -60,8 +60,8 @@ async def update_user(
     try:
         await apply_profile(session, user, body.display_name, body.email)
         losing_admin = (body.is_admin is False or body.is_active is False) and user.is_admin
-        if losing_admin and user.is_active and await auth.active_admin_count(session) <= 1:
-            raise auth.Conflict("that would leave the server without an administrator")
+        if losing_admin:
+            await auth.lock_active_admins(session)
         if body.is_admin is not None:
             user.is_admin = body.is_admin
         if body.is_active is not None:
@@ -72,6 +72,8 @@ async def update_user(
                 auth.record_success(user)  # reactivating also clears a lockout
         if body.password is not None:
             await auth.set_password(session, user, body.password)
+        if losing_admin:
+            await auth.ensure_an_admin_remains(session)
     except auth.AuthError as exc:
         await session.rollback()
         raise http_error(exc) from None
@@ -84,9 +86,12 @@ async def delete_user(user_id: uuid.UUID, admin: AdminUser, session: Session) ->
     user = await _get(session, user_id)
     if user.id == admin.id:
         raise HTTPException(status.HTTP_409_CONFLICT, "you can't delete your own account")
-    if user.is_admin and user.is_active and await auth.active_admin_count(session) <= 1:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT, "that would leave the server without an administrator"
-        )
+    if user.is_admin:
+        await auth.lock_active_admins(session)
     await session.delete(user)
+    try:
+        await auth.ensure_an_admin_remains(session)
+    except auth.AuthError as exc:
+        await session.rollback()
+        raise http_error(exc) from None
     await session.commit()

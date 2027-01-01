@@ -32,6 +32,7 @@ class Claims:
     user_id: uuid.UUID
     token_type: TokenType
     token_id: str
+    extra: dict[str, Any]
 
 
 class TokenIssuer:
@@ -55,8 +56,10 @@ class TokenIssuer:
     def from_private_bytes(cls, raw: bytes, key_id: str) -> "TokenIssuer":
         return cls(Ed25519PrivateKey.from_private_bytes(raw), key_id)
 
-    def issue(self, user_id: uuid.UUID, token_type: TokenType) -> tuple[str, int]:
-        """A signed token and its lifetime in seconds."""
+    def issue(
+        self, user_id: uuid.UUID, token_type: TokenType, extra: dict[str, str] | None = None
+    ) -> tuple[str, int]:
+        """A signed token and its lifetime in seconds. `extra` claims go under `ext`."""
         ttl = ACCESS_TTL if token_type == "access" else MFA_TTL
         now = utcnow()
         claims: dict[str, Any] = {
@@ -68,6 +71,8 @@ class TokenIssuer:
             "iat": now,
             "exp": now + ttl,
         }
+        if extra:
+            claims["ext"] = extra
         token = jwt.encode(claims, self._private, algorithm="EdDSA", headers={"kid": self.key_id})
         return token, int(ttl.total_seconds())
 
@@ -83,6 +88,7 @@ class TokenIssuer:
             )
             if claims["typ"] != expected:
                 raise InvalidToken("wrong token type")
-            return Claims(uuid.UUID(claims["sub"]), expected, claims["jti"])
+            extra = claims.get("ext") or {}
+            return Claims(uuid.UUID(claims["sub"]), expected, claims["jti"], dict(extra))
         except (jwt.PyJWTError, ValueError, KeyError) as exc:
             raise InvalidToken(str(exc)) from None

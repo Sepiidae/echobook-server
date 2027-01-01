@@ -7,7 +7,8 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import ColumnElement, func, select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -62,6 +63,11 @@ class TokenPair:
     refresh_token: str
     expires_in: int
     family_id: uuid.UUID
+
+
+def _rowcount(result: object) -> int:
+    assert isinstance(result, CursorResult)
+    return result.rowcount
 
 
 # -- users -------------------------------------------------------------------------------------
@@ -138,9 +144,24 @@ async def create_first_admin(
     return await create_user(session, username, password, email=email, is_admin=True)
 
 
-async def active_admin_count(session: AsyncSession) -> int:
-    rows = await session.scalars(select(User.id).where(User.is_admin, User.is_active))
+async def lock_active_admins(session: AsyncSession) -> int:
+    """Lock the active administrators' rows (PostgreSQL, MariaDB) and count them. Call before a
+    change that could remove one, then `ensure_an_admin_remains` after it."""
+    rows = await session.scalars(
+        select(User.id).where(User.is_admin, User.is_active).with_for_update()
+    )
     return len(rows.all())
+
+
+async def ensure_an_admin_remains(session: AsyncSession) -> None:
+    """Checked after the change, inside the same transaction. SQLite has no row locks, but it
+    lets only one writer in at a time, so this recount sees any concurrent change."""
+    await session.flush()
+    count = await session.scalar(
+        select(func.count()).select_from(User).where(User.is_admin, User.is_active)
+    )
+    if not count:
+        raise Conflict("that would leave the server without an administrator")
 
 
 # -- credentials -------------------------------------------------------------------------------
@@ -260,22 +281,41 @@ async def verify_second_factor(
 
 
 # -- sign-in -----------------------------------------------------------------------------------
+#
+# Every check of a password or code starts with `claim_attempt`: one atomic UPDATE that counts the
+# attempt *before* the check and takes the user's row lock until the transaction ends. Concurrent
+# attempts for one user therefore queue up, each sees the count including the others, and the
+# TOTP and recovery-code bookkeeping that follows can't be raced. A success resets the count.
+# Callers commit after a failure too, so the count is kept.
 
 
 async def find_user(session: AsyncSession, username: str) -> User | None:
     return await session.scalar(select(User).where(User.username == username.strip().lower()))
 
 
-def check_not_locked(user: User) -> None:
-    if user.locked_until is not None and user.locked_until > utcnow():
-        raise LockedOut(user.locked_until)
-
-
-def record_failure(user: User) -> None:
-    user.failed_logins += 1
-    if user.failed_logins >= MAX_FAILURES:
-        user.locked_until = utcnow() + LOCKOUT
+async def claim_attempt(session: AsyncSession, where: ColumnElement[bool]) -> User | None:
+    """Count a sign-in attempt for the active user matching `where`, or None if there is none.
+    Raises LockedOut once MAX_FAILURES attempts have failed; attempts while locked don't count."""
+    counted = await session.execute(
+        update(User)
+        .where(where, User.is_active)
+        .values(failed_logins=User.failed_logins + 1)
+        .execution_options(synchronize_session=False)
+    )
+    if _rowcount(counted) == 0:
+        return None
+    user = (
+        await session.execute(select(User).where(where).execution_options(populate_existing=True))
+    ).scalar_one()
+    now = utcnow()
+    if user.locked_until is not None and user.locked_until > now:
         user.failed_logins = 0
+        raise LockedOut(user.locked_until)
+    if user.failed_logins > MAX_FAILURES:
+        user.failed_logins = 0
+        user.locked_until = now + LOCKOUT
+        raise LockedOut(user.locked_until)
+    return user
 
 
 def record_success(user: User) -> None:
@@ -284,20 +324,36 @@ def record_success(user: User) -> None:
 
 
 async def authenticate_password(session: AsyncSession, username: str, password: str) -> User:
-    """The user, if the password is right and the account may sign in. Failures are counted and
-    lock the account for a while; the caller must commit so the count is kept."""
-    user = await find_user(session, username)
-    if user is None or not user.is_active:
+    """The user, if the password is right and the account may sign in."""
+    try:
+        user = await claim_attempt(session, User.username == username.strip().lower())
+    except LockedOut:
+        passwords.verify_password(None, password)  # a locked account answers no faster
+        raise
+    if user is None:
         passwords.verify_password(None, password)  # same cost as a real check
         raise LoginFailed()
-    check_not_locked(user)
     creds = await _credentials(session, user, CredentialKind.PASSWORD)
     stored = creds[0].secret if creds else None
     if not passwords.verify_password(stored, password):
-        record_failure(user)
         raise LoginFailed()
     if stored and passwords.needs_rehash(stored):
         creds[0].secret = passwords.hash_password(password)
+    return user
+
+
+async def password_credential_id(session: AsyncSession, user: User) -> uuid.UUID | None:
+    """Changes whenever the password does, so an MFA ticket can be tied to the password it
+    followed."""
+    creds = await _credentials(session, user, CredentialKind.PASSWORD)
+    return creds[0].id if creds else None
+
+
+async def checked_user(session: AsyncSession, user_id: uuid.UUID) -> User:
+    """Claim an attempt for a signed-in user before checking their password or a code."""
+    user = await claim_attempt(session, User.id == user_id)
+    if user is None:
+        raise LoginFailed()
     return user
 
 
@@ -334,23 +390,36 @@ async def issue_session(
 
 
 async def rotate_refresh(session: AsyncSession, issuer: TokenIssuer, raw: str) -> TokenPair:
-    """Swap a refresh token for a new pair. A token used twice means it was copied: the whole
-    family is revoked and the caller must commit that before refusing."""
-    row = await session.scalar(
-        select(RefreshToken).where(RefreshToken.token_hash == _hash_token(raw))
-    )
-    if row is None:
-        raise InvalidRefreshToken()
+    """Swap a refresh token for a new pair. The token is claimed with one conditional UPDATE, so
+    of two concurrent uses only one wins. A token used twice means it was copied: the whole
+    family is revoked, and the caller must commit that before refusing."""
+    digest = _hash_token(raw)
     now = utcnow()
-    if row.used_at is not None or row.revoked_at is not None:
-        await _revoke_family(session, row.family_id)
-        raise InvalidRefreshToken()
-    if row.expires_at <= now:
+    claimed = await session.execute(
+        update(RefreshToken)
+        .where(
+            RefreshToken.token_hash == digest,
+            RefreshToken.used_at.is_(None),
+            RefreshToken.revoked_at.is_(None),
+            RefreshToken.expires_at > now,
+        )
+        .values(used_at=now)
+        .execution_options(synchronize_session=False)
+    )
+    row = (
+        await session.execute(
+            select(RefreshToken)
+            .where(RefreshToken.token_hash == digest)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if _rowcount(claimed) != 1 or row is None:
+        if row is not None and (row.used_at is not None or row.revoked_at is not None):
+            await _revoke_family(session, row.family_id)
         raise InvalidRefreshToken()
     user = await session.get(User, row.user_id)
     if user is None or not user.is_active:
         raise InvalidRefreshToken()
-    row.used_at = now
     new_raw, new_row = _new_refresh(user.id, row.family_id, row.device_name)
     session.add(new_row)
     access, ttl = issuer.issue(user.id, "access")

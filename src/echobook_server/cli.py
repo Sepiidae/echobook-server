@@ -96,6 +96,8 @@ async def _migrate(settings: Settings, revision: str) -> int:
 
 
 async def _create_admin(settings: Settings, username: str, email: str | None, password: str) -> int:
+    from sqlalchemy.exc import IntegrityError
+
     from . import migrate
     from .db import make_engine, make_sessionmaker
     from .models import ServerSetting
@@ -112,12 +114,15 @@ async def _create_admin(settings: Settings, username: str, email: str | None, pa
                 user = await auth.create_user(
                     session, username, password, email=email, is_admin=True
                 )
+                if await session.get(ServerSetting, auth.SETUP_SETTING) is None:
+                    session.add(ServerSetting(key=auth.SETUP_SETTING, value={"done": True}))
+                await session.commit()
             except auth.AuthError as exc:
                 print(f"not created: {exc}", file=sys.stderr)
                 return 1
-            if await session.get(ServerSetting, auth.SETUP_SETTING) is None:
-                session.add(ServerSetting(key=auth.SETUP_SETTING, value={"done": True}))
-            await session.commit()
+            except IntegrityError:  # /setup or another command got there at the same moment
+                print("not created: that username or email was taken meanwhile", file=sys.stderr)
+                return 1
             print(f"administrator {user.username} created")
     finally:
         await engine.dispose()
