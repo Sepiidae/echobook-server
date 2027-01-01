@@ -19,6 +19,162 @@
         "title": "ApiRange",
         "type": "object"
       },
+      "BackupDestination": {
+        "description": "`directory`: a directory on the server (`path`; none means `<data dir>/backups`).\n`storage`: a server storage location (`location_id`), under `prefix`.",
+        "properties": {
+          "kind": {
+            "default": "directory",
+            "enum": [
+              "directory",
+              "storage"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "location_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location Id"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          },
+          "prefix": {
+            "default": "backups",
+            "maxLength": 200,
+            "title": "Prefix",
+            "type": "string"
+          }
+        },
+        "title": "BackupDestination",
+        "type": "object"
+      },
+      "BackupOut": {
+        "description": "A backup file. Backups hold password hashes and sealed secrets: keep them as safe as the\ndatabase.",
+        "properties": {
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "scheduled": {
+            "title": "Scheduled",
+            "type": "boolean"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "size",
+          "created_at",
+          "scheduled"
+        ],
+        "title": "BackupOut",
+        "type": "object"
+      },
+      "BackupRequest": {
+        "properties": {
+          "sections": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "users",
+                    "orgs",
+                    "storage",
+                    "library",
+                    "jobs",
+                    "settings"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sections"
+          }
+        },
+        "title": "BackupRequest",
+        "type": "object"
+      },
+      "BackupSchedule": {
+        "properties": {
+          "destination": {
+            "$ref": "#/components/schemas/BackupDestination"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "retention": {
+            "default": 7,
+            "maximum": 3650.0,
+            "minimum": 1.0,
+            "title": "Retention",
+            "type": "integer"
+          },
+          "sections": {
+            "items": {
+              "enum": [
+                "users",
+                "orgs",
+                "storage",
+                "library",
+                "jobs",
+                "settings"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Sections",
+            "type": "array"
+          },
+          "time": {
+            "default": "03:00",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "title": "Time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sections"
+        ],
+        "title": "BackupSchedule",
+        "type": "object"
+      },
       "CodeRequest": {
         "properties": {
           "code": {
@@ -2045,6 +2201,201 @@
         "summary": "Refresh",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/v1/backups": {
+      "get": {
+        "description": "Backups in the schedule's destination, newest first.",
+        "operationId": "list_backups_api_v1_backups_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BackupOut"
+                  },
+                  "title": "Response List Backups Api V1 Backups Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Backups",
+        "tags": [
+          "backups"
+        ]
+      },
+      "post": {
+        "description": "Queue a backup to the schedule's destination. Follow it as a job.",
+        "operationId": "start_backup_api_v1_backups_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Start Backup",
+        "tags": [
+          "backups"
+        ]
+      }
+    },
+    "/api/v1/backups/schedule": {
+      "get": {
+        "operationId": "get_schedule_api_v1_backups_schedule_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupSchedule"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Schedule",
+        "tags": [
+          "backups"
+        ]
+      },
+      "put": {
+        "description": "The daily backup: time (UTC), sections, how many scheduled backups to keep, and where.",
+        "operationId": "set_schedule_api_v1_backups_schedule_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupSchedule"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupSchedule"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Schedule",
+        "tags": [
+          "backups"
+        ]
+      }
+    },
+    "/api/v1/backups/{name}": {
+      "get": {
+        "operationId": "download_backup_api_v1_backups__name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The backup file (a zip). It holds password hashes and sealed secrets."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Download Backup",
+        "tags": [
+          "backups"
         ]
       }
     },

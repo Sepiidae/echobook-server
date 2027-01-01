@@ -309,3 +309,39 @@ class JobReorder(BaseModel):
     """Administrators: -1000 to 1000. Owners: -100 to 0, to let their other jobs go first."""
 
     priority: int
+
+
+BackupSectionName = Literal["users", "orgs", "storage", "library", "jobs", "settings"]
+
+
+class BackupOut(BaseModel):
+    """A backup file. Backups hold password hashes and sealed secrets: keep them as safe as the
+    database."""
+
+    name: str
+    size: int
+    created_at: datetime | None
+    scheduled: bool  # made by the daily schedule (and pruned by its retention)
+
+
+class BackupRequest(BaseModel):
+    # None: the schedule's sections. Sections that the chosen ones depend on are added.
+    sections: list[BackupSectionName] | None = None
+
+
+class BackupDestination(BaseModel):
+    """`directory`: a directory on the server (`path`; none means `<data dir>/backups`).
+    `storage`: a server storage location (`location_id`), under `prefix`."""
+
+    kind: Literal["directory", "storage"] = "directory"
+    path: str | None = None
+    location_id: uuid.UUID | None = None
+    prefix: str = Field(default="backups", max_length=200)
+
+
+class BackupSchedule(BaseModel):
+    enabled: bool = True
+    time: str = Field(default="03:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")  # daily, UTC
+    sections: list[BackupSectionName] = Field(min_length=1)
+    retention: int = Field(default=7, ge=1, le=3650)  # scheduled backups to keep
+    destination: BackupDestination = Field(default_factory=BackupDestination)

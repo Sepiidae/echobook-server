@@ -1,7 +1,6 @@
-"""A quick SQLite snapshot taken before a migration.
+"""A quick SQLite file snapshot, taken before a migration and before `restore --force` wipes.
 
-This is the stop-gap until the portable backups of milestone M4 (manifest + NDJSON per table).
-PostgreSQL and MariaDB are left to their own backup tools until then.
+Portable backups (any database, selective, restorable anywhere) are in archive.py.
 """
 
 import sqlite3

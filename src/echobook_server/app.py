@@ -10,12 +10,14 @@ from sqlalchemy import text
 
 from . import __version__, dlna, migrate
 from .api import auth as auth_api
+from .api import backups as backups_api
 from .api import jobs as jobs_api
 from .api import me as me_api
 from .api import orgs as orgs_api
 from .api import repos as repos_api
 from .api import storage as storage_api
 from .api import users as users_api
+from .backup import service as backup_service
 from .config import Settings
 from .db import make_engine, make_sessionmaker
 from .jobs import Registry, Worker, default_registry
@@ -66,6 +68,8 @@ def create_app(settings: Settings | None = None, registry: Registry | None = Non
         app.state.box = box
         app.state.issuer = None
         app.state.worker = None
+        app.state.backup_scheduler = None
+        backup_service.install(settings, box)
         if await migrate.current_revision(engine) == migrate.head_revision():
             async with maker() as session:
                 app.state.issuer = await load_issuer(session, box)
@@ -79,6 +83,10 @@ def create_app(settings: Settings | None = None, registry: Registry | None = Non
                     limits=settings.job_limits,
                 )
                 app.state.worker.start()
+            app.state.backup_scheduler = backup_service.Scheduler(
+                maker, settings.backup_schedule_poll_seconds
+            )
+            app.state.backup_scheduler.start()
         # Setting-gated: off unless ECHOBOOK_DLNA_ENABLED. A provider over the book tables can be
         # put in app.state.dlna_provider; until then the tree is empty.
         provider = getattr(app.state, "dlna_provider", None)
@@ -88,6 +96,8 @@ def create_app(settings: Settings | None = None, registry: Registry | None = Non
         finally:
             if app.state.dlna is not None:
                 await app.state.dlna.stop()
+            if app.state.backup_scheduler is not None:
+                await app.state.backup_scheduler.stop()
             if app.state.worker is not None:
                 await app.state.worker.stop()
             await engine.dispose()
@@ -139,6 +149,7 @@ def create_app(settings: Settings | None = None, registry: Registry | None = Non
         storage_api.router,
         repos_api.router,
         jobs_api.router,
+        backups_api.router,
     ):
         app.include_router(router)
     return app
