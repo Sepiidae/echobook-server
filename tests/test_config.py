@@ -22,3 +22,23 @@ def test_dlna_needs_server_and_repo() -> None:
     on = Settings(dlna_enabled=True)
     assert dlna_shares_repo(on, repo_dlna_enabled=True)
     assert not dlna_shares_repo(on, repo_dlna_enabled=False)
+
+
+def test_sqlite_journal_mode(tmp_path: Path) -> None:
+    import asyncio
+    import sqlite3
+
+    from echobook_server.db import make_engine
+
+    async def open_once(mode: str) -> None:
+        engine = make_engine(f"sqlite+aiosqlite:///{tmp_path}/j.db", mode)
+        async with engine.connect() as connection:
+            await connection.exec_driver_sql("SELECT 1")
+        await engine.dispose()
+
+    asyncio.run(open_once("delete"))
+    with sqlite3.connect(tmp_path / "j.db") as db:
+        assert db.execute("PRAGMA journal_mode").fetchone() == ("delete",)
+    asyncio.run(open_once("wal"))
+    with sqlite3.connect(tmp_path / "j.db") as db:
+        assert db.execute("PRAGMA journal_mode").fetchone() == ("wal",)

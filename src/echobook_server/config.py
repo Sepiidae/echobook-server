@@ -1,6 +1,7 @@
 """Server settings: environment variables (ECHOBOOK_*) override the defaults."""
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -13,6 +14,9 @@ class Settings(BaseSettings):
     # SQLite by default. PostgreSQL and MariaDB are supported through the same migrations;
     # move between them with `echobook backup` + `echobook restore --database <url>`.
     database_url: str = ""
+    # SQLite journal mode. WAL is faster, but needs shared memory that network filesystems (NFS,
+    # SMB) don't provide: use "delete" when the data directory is on one. The Helm chart does.
+    sqlite_journal_mode: Literal["wal", "delete", "truncate"] = "wal"
     # Apply pending migrations when the server starts. Safe with one replica. With several (on
     # PostgreSQL or MariaDB) the Helm pre-upgrade job migrates first, so startup has nothing to do.
     auto_migrate: bool = True

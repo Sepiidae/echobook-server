@@ -97,15 +97,17 @@ class TimestampMixin:
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
 
 
-def make_engine(url: str) -> AsyncEngine:
+def make_engine(url: str, sqlite_journal_mode: str = "wal") -> AsyncEngine:
     if url.startswith("sqlite"):
+        if sqlite_journal_mode not in ("wal", "delete", "truncate"):
+            raise ValueError(f"unknown SQLite journal mode {sqlite_journal_mode!r}")
         engine = create_async_engine(url, connect_args={"timeout": 30})
 
         @event.listens_for(engine.sync_engine, "connect")
         def _sqlite_pragmas(dbapi_connection: Any, _record: Any) -> None:
             cursor = dbapi_connection.cursor()
             cursor.execute("PRAGMA foreign_keys=ON")
-            cursor.execute("PRAGMA journal_mode=WAL")
+            cursor.execute(f"PRAGMA journal_mode={sqlite_journal_mode}")
             cursor.execute("PRAGMA busy_timeout=30000")
             cursor.close()
 

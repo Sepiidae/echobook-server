@@ -84,7 +84,7 @@ async def _migrate(settings: Settings, revision: str) -> int:
     url = settings.resolved_database_url()
     if url.startswith("sqlite"):
         settings.data_dir.mkdir(parents=True, exist_ok=True)
-    engine = make_engine(url)
+    engine = make_engine(url, settings.sqlite_journal_mode)
     try:
         before = await migrate.current_revision(engine)
         await migrate.upgrade(engine, revision)
@@ -106,7 +106,7 @@ async def _create_admin(settings: Settings, username: str, email: str | None, pa
     url = settings.resolved_database_url()
     if url.startswith("sqlite"):
         settings.data_dir.mkdir(parents=True, exist_ok=True)
-    engine = make_engine(url)
+    engine = make_engine(url, settings.sqlite_journal_mode)
     try:
         await migrate.upgrade(engine)
         async with make_sessionmaker(engine)() as session:
