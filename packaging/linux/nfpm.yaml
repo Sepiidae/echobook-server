@@ -7,6 +7,15 @@ maintainer: Sepiidae <noreply@github.com>
 description: EchoBook REST API server for ebooks and audiobooks
 license: MIT
 homepage: https://github.com/Sepiidae/echobook-server
+# Run as separate programs: ffmpeg/ffprobe for audiobook generation, bsdtar for CBR/CB7 comics.
+# Recommended, not required: on RHEL-like systems ffmpeg comes from RPM Fusion.
+recommends:
+  - ffmpeg
+overrides:
+  deb:
+    recommends: [ffmpeg, libarchive-tools]
+  rpm:
+    recommends: [ffmpeg, bsdtar]
 contents:
   - src: dist/echobook/
     dst: /opt/echobook-server/bin/

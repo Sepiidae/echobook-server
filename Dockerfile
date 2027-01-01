@@ -9,8 +9,9 @@ COPY src ./src
 RUN uv sync --frozen --no-dev
 
 FROM python:${PYTHON}-slim-bookworm
-# bsdtar (libarchive, BSD licence) reads CBR and CB7 comics for metadata extraction.
-RUN apt-get update && apt-get install -y --no-install-recommends libarchive-tools \
+# External programs, run as separate processes (never linked): bsdtar (libarchive, BSD) reads CBR
+# and CB7 comics for metadata; ffmpeg/ffprobe make audiobooks (text to speech).
+RUN apt-get update && apt-get install -y --no-install-recommends libarchive-tools ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 RUN useradd --system --uid 10001 --home /data echobook && mkdir -p /data && chown echobook /data
 COPY --from=build /app /app
