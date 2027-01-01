@@ -15,7 +15,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mappin
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Protocol
+from typing import Any, Protocol
 
 import httpx
 
@@ -170,10 +170,15 @@ class CatalogHttp:
         headers: Mapping[str, str] | None = None,
         allowed_hosts: Iterable[str] | None = None,
         timeout: float | None = None,
+        method: str = "GET",
+        json: Any = None,
+        private_headers: Iterable[str] = (),
     ) -> AsyncIterator[httpx.Response]:
-        """Send a GET, following redirects and retrying; yield the open final response.
+        """Send a request (GET by default), following redirects and retrying; yield the open final
+        response.
 
-        `Authorization` in `headers` is sent only to the first request's host.
+        `Authorization`, and any header named in `private_headers` (API keys), is sent only to the
+        first request's host. A request other than GET is never redirected: it raises instead.
         """
         hosts = None if allowed_hosts is None else tuple(h.lower() for h in allowed_hosts)
         target = check_url(url, hosts)
@@ -181,17 +186,19 @@ class CatalogHttp:
             target = target.copy_merge_params(dict(params))
         first_host = target.host
         base_headers = {"User-Agent": USER_AGENT, **(headers or {})}
+        private = {"authorization", *(name.lower() for name in private_headers)}
         redirects = 0
         attempt = 0
         while True:
             send_headers = dict(base_headers)
             if target.host != first_host:
-                send_headers.pop("Authorization", None)
+                send_headers = {k: v for k, v in send_headers.items() if k.lower() not in private}
             await self._wait_turn(target.host)
             request = self._client.build_request(
-                "GET",
+                method,
                 target,
                 headers=send_headers,
+                json=json,
                 timeout=timeout if timeout is not None else httpx.USE_CLIENT_DEFAULT,
             )
             try:
@@ -205,6 +212,8 @@ class CatalogHttp:
             if response.status_code in REDIRECT_STATUSES:
                 location = response.headers.get("Location")
                 await response.aclose()
+                if method != "GET":
+                    raise CatalogError(f"{target.host}: a {method} request was redirected")
                 redirects += 1
                 if not location or redirects > MAX_REDIRECTS:
                     raise CatalogError(f"{target.host}: too many or empty redirects")
