@@ -17,6 +17,8 @@ def main(argv: list[str] | None = None) -> int:
     serve.add_argument("--host")
     serve.add_argument("--port", type=int)
     sub.add_parser("openapi", help="print the OpenAPI document")
+    worker = sub.add_parser("worker", help="run job queue workers only (no API)")
+    worker.add_argument("--slots", type=int, help="jobs to run at once (default: ECHOBOOK_WORKERS)")
     mig = sub.add_parser("migrate", help="bring the database schema up to date")
     mig.add_argument("--revision", default="head", help="target revision (default: head)")
     backup = sub.add_parser("backup", help="snapshot the database (SQLite only until M4)")
@@ -41,6 +43,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "migrate":
         return asyncio.run(_migrate(settings, args.revision))
+
+    if args.command == "worker":
+        return asyncio.run(_worker(settings, args.slots))
 
     if args.command == "backup":
         from .backup.snapshot import snapshot_sqlite
@@ -92,6 +97,54 @@ async def _migrate(settings: Settings, revision: str) -> int:
     finally:
         await engine.dispose()
     print(f"schema: {before or 'empty'} -> {after}")
+    return 0
+
+
+async def _worker(settings: Settings, slots: int | None) -> int:
+    import contextlib
+    import signal
+
+    from . import migrate
+    from .db import make_engine, make_sessionmaker
+    from .jobs import Worker, default_registry
+
+    slots = settings.workers if slots is None else slots
+    if slots < 1:
+        print("a worker needs at least one slot", file=sys.stderr)
+        return 2
+    url = settings.resolved_database_url()
+    if url.startswith("sqlite"):
+        settings.data_dir.mkdir(parents=True, exist_ok=True)
+    engine = make_engine(url, settings.sqlite_journal_mode)
+    try:
+        if settings.auto_migrate:
+            await migrate.upgrade(engine)
+        if await migrate.current_revision(engine) != migrate.head_revision():
+            print("the database schema is out of date: run `echobook migrate`", file=sys.stderr)
+            return 1
+        worker = Worker(
+            make_sessionmaker(engine),
+            default_registry,
+            slots=slots,
+            lease_seconds=settings.job_lease_seconds,
+            poll_seconds=settings.job_poll_seconds,
+            limits=settings.job_limits,
+        )
+        stop = asyncio.Event()
+        loop = asyncio.get_running_loop()
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            # Windows has no signal handlers in asyncio: Ctrl+C raises KeyboardInterrupt instead.
+            with contextlib.suppress(NotImplementedError):
+                loop.add_signal_handler(sig, stop.set)
+        kinds = ", ".join(default_registry.names()) or "none yet"
+        print(f"worker {worker.id}: {slots} slots; job kinds: {kinds}", flush=True)
+        worker.start()
+        try:
+            await stop.wait()
+        finally:
+            await worker.stop()  # running jobs go back to the queue for another worker
+    finally:
+        await engine.dispose()
     return 0
 
 

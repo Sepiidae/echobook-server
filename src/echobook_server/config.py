@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -32,6 +32,17 @@ class Settings(BaseSettings):
     # PATH unless these name them; EchoBook doesn't bundle them.
     ffmpeg_path: str = ""
     ffprobe_path: str = ""
+    # Job queue. Each server process runs a worker with this many slots (0: none; then run
+    # `echobook worker` processes instead). Several replicas and workers can share one queue.
+    workers: int = Field(default=2, ge=0)
+    # A worker renews the lease on each job it runs every third of this. When a worker dies, its
+    # jobs wait this long before another worker picks them up and resumes them.
+    job_lease_seconds: float = Field(default=60, gt=0)
+    job_poll_seconds: float = Field(default=2, gt=0)  # how often an idle worker looks for work
+    job_events_poll_seconds: float = Field(default=1, gt=0)  # how often event streams look
+    # Per-kind limits on jobs running at once across the whole server, overriding each kind's
+    # default, as JSON: ECHOBOOK_JOB_LIMITS='{"tts": 1}'.
+    job_limits: dict[str, int] = Field(default_factory=dict)
 
     def resolved_database_url(self) -> str:
         if self.database_url:
