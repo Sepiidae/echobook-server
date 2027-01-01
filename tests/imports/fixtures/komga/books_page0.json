@@ -1,0 +1,174 @@
+{
+ "content": [
+  {
+   "id": "0AVRG6B00K001",
+   "seriesId": "0AVRG5SER1ES1",
+   "seriesTitle": "Saga",
+   "libraryId": "0AVRG3ZKQ3FPN",
+   "name": "Saga 001",
+   "url": "/data/comics/Saga/Saga 001.cbz",
+   "number": 1,
+   "created": "2026-05-01T10:00:00Z",
+   "lastModified": "2026-05-01T10:00:00Z",
+   "fileLastModified": "2026-05-01T09:00:00Z",
+   "sizeBytes": 52428800,
+   "size": "50 MiB",
+   "media": {
+    "status": "READY",
+    "mediaType": "application/zip",
+    "pagesCount": 30,
+    "comment": "",
+    "epubDivinaCompatible": false,
+    "epubIsKepub": false,
+    "mediaProfile": "DIVINA"
+   },
+   "metadata": {
+    "title": "Chapter One",
+    "titleLock": false,
+    "summary": "Alana and Marko flee.",
+    "summaryLock": false,
+    "number": "1",
+    "numberLock": false,
+    "numberSort": 1.0,
+    "numberSortLock": false,
+    "releaseDate": "2012-03-14",
+    "releaseDateLock": false,
+    "authors": [
+     {
+      "name": "Brian K. Vaughan",
+      "role": "writer"
+     },
+     {
+      "name": "Fiona Staples",
+      "role": "penciller"
+     }
+    ],
+    "authorsLock": false,
+    "notableEntities": [],
+    "notableEntitiesLock": false,
+    "tags": [
+     "space"
+    ],
+    "tagsLock": false,
+    "isbn": "9781607066019",
+    "isbnLock": false,
+    "links": [
+     {
+      "label": "Image",
+      "url": "https://imagecomics.com/comics/series/saga"
+     },
+     {
+      "label": "evil",
+      "url": "javascript:alert(1)"
+     }
+    ],
+    "linksLock": false,
+    "created": "2026-05-01T10:00:00Z",
+    "lastModified": "2026-05-01T10:00:00Z"
+   },
+   "readProgress": {
+    "page": 30,
+    "completed": true,
+    "readDate": "2026-06-01T21:00:00Z",
+    "created": "2026-06-01T19:00:00Z",
+    "lastModified": "2026-06-01T21:00:00Z",
+    "deviceId": "",
+    "deviceName": ""
+   },
+   "deleted": false,
+   "fileHash": "abc123",
+   "oneshot": false
+  },
+  {
+   "id": "0AVRG6B00K002",
+   "seriesId": "0AVRG5SER1ES1",
+   "seriesTitle": "Saga",
+   "libraryId": "0AVRG3ZKQ3FPN",
+   "name": "Saga 002",
+   "url": "/data/comics/Saga/Saga 002.cbz",
+   "number": 2,
+   "created": "2026-05-01T10:00:00Z",
+   "lastModified": "2026-06-01T10:00:00Z",
+   "fileLastModified": "2026-05-01T09:00:00Z",
+   "sizeBytes": 52428800,
+   "size": "50 MiB",
+   "media": {
+    "status": "READY",
+    "mediaType": "application/zip",
+    "pagesCount": 24,
+    "comment": "",
+    "epubDivinaCompatible": false,
+    "epubIsKepub": false,
+    "mediaProfile": "DIVINA"
+   },
+   "metadata": {
+    "title": "Chapter Two",
+    "titleLock": false,
+    "summary": "Alana and Marko flee.",
+    "summaryLock": false,
+    "number": "2",
+    "numberLock": false,
+    "numberSort": 2.0,
+    "numberSortLock": false,
+    "releaseDate": "2012-03-14",
+    "releaseDateLock": false,
+    "authors": [
+     {
+      "name": "Brian K. Vaughan",
+      "role": "writer"
+     },
+     {
+      "name": "Fiona Staples",
+      "role": "penciller"
+     }
+    ],
+    "authorsLock": false,
+    "notableEntities": [],
+    "notableEntitiesLock": false,
+    "tags": [
+     "space"
+    ],
+    "tagsLock": false,
+    "isbn": "9781607066019",
+    "isbnLock": false,
+    "links": [
+     {
+      "label": "Image",
+      "url": "https://imagecomics.com/comics/series/saga"
+     },
+     {
+      "label": "evil",
+      "url": "javascript:alert(1)"
+     }
+    ],
+    "linksLock": false,
+    "created": "2026-05-01T10:00:00Z",
+    "lastModified": "2026-06-01T10:00:00Z"
+   },
+   "readProgress": {
+    "page": 12,
+    "completed": false,
+    "readDate": "2026-06-02T20:00:00Z",
+    "created": "2026-06-02T19:00:00Z",
+    "lastModified": "2026-06-02T20:00:00Z",
+    "deviceId": "",
+    "deviceName": ""
+   },
+   "deleted": false,
+   "fileHash": "abc123",
+   "oneshot": false
+  }
+ ],
+ "pageable": {
+  "pageNumber": 0,
+  "pageSize": 2
+ },
+ "last": false,
+ "totalElements": 3,
+ "totalPages": 2,
+ "size": 2,
+ "number": 0,
+ "first": true,
+ "numberOfElements": 2,
+ "empty": false
+}

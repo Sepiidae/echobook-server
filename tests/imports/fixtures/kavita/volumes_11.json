@@ -1,0 +1,28 @@
+[
+  {"id": 110, "minNumber": 1, "maxNumber": 1, "name": "1", "pages": 200, "pagesRead": 0,
+   "seriesId": 11,
+   "chapters": [
+     {"id": 1100, "range": "1", "minNumber": 1, "maxNumber": 1, "pages": 30, "isSpecial": false,
+      "title": "1", "titleName": "",
+      "files": [{"id": 6, "filePath": "C:\\manga\\Yotsuba&!\\Yotsuba&! v01 c001.cbz", "pages": 30,
+                 "bytes": 9000000, "format": 1, "extension": ".cbz"}],
+      "pagesRead": 0, "createdUtc": "2025-01-01T00:00:00Z", "lastModifiedUtc": "2025-01-01T00:00:00Z",
+      "releaseDate": "0001-01-01T00:00:00", "summary": "", "ageRating": 3, "isbn": "",
+      "writers": [], "genres": [], "tags": [], "language": ""},
+     {"id": 1101, "range": "2", "minNumber": 2, "maxNumber": 2, "pages": 2, "isSpecial": false,
+      "title": "2", "titleName": "",
+      "files": [{"id": 7, "filePath": "/manga/Yotsuba&!/c002/001.png", "pages": 1, "bytes": 100, "format": 0},
+                {"id": 8, "filePath": "/manga/Yotsuba&!/c002/002.png", "pages": 1, "bytes": 200, "format": 0}],
+      "pagesRead": 0, "createdUtc": "2026-11-01T00:00:00Z", "lastModifiedUtc": "2026-11-01T00:00:00Z",
+      "writers": [], "genres": [], "tags": []}
+   ]},
+  {"id": 111, "minNumber": 100000, "maxNumber": 100000, "name": "100000", "seriesId": 11,
+   "chapters": [
+     {"id": 1110, "range": "Yotsuba&! Artbook", "minNumber": -100000, "maxNumber": -100000,
+      "pages": 40, "isSpecial": true, "title": "Yotsuba&! Artbook", "titleName": "",
+      "files": [{"id": 9, "filePath": "/manga/Yotsuba&!/Specials/Artbook.pdf", "pages": 40,
+                 "bytes": 500000, "format": 4}],
+      "pagesRead": 0, "createdUtc": "2026-11-02T00:00:00Z", "lastModifiedUtc": "2026-11-02T00:00:00Z",
+      "writers": [], "genres": [], "tags": []}
+   ]}
+]

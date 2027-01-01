@@ -16,6 +16,7 @@ from ..catalogs.models import ResponseTooLarge as CatalogTooLarge
 from ..catalogs.models import UnsafeURL as CatalogUnsafeURL
 from .models import (
     AuthenticationFailed,
+    Forbidden,
     MalformedResponse,
     ResponseTooLarge,
     SourceUnavailable,
@@ -145,6 +146,7 @@ class SourceHttp:
         method: str = "GET",
         params: Mapping[str, str | int] | None = None,
         json_body: Any = None,
+        form: Mapping[str, str | Secret] | None = None,
         headers: Mapping[str, str] | None = None,
         ok_statuses: Iterable[int] = (200,),
         timeout: float | None = None,
@@ -158,6 +160,7 @@ class SourceHttp:
                 method=method,
                 params=self._request_params(params),
                 json=json_body,
+                data=_reveal_form(form),
                 headers=self._request_headers(headers),
                 allowed_hosts=(self.host,),
                 private_headers=tuple(self._headers),
@@ -184,6 +187,7 @@ class SourceHttp:
         method: str = "GET",
         params: Mapping[str, str | int] | None = None,
         json_body: Any = None,
+        form: Mapping[str, str | Secret] | None = None,
         headers: Mapping[str, str] | None = None,
         max_bytes: int | None = None,
         ok_statuses: Iterable[int] = (200,),
@@ -193,6 +197,7 @@ class SourceHttp:
             method=method,
             params=params,
             json_body=json_body,
+            form=form,
             headers=headers,
             ok_statuses=ok_statuses,
         ) as response:
@@ -208,6 +213,7 @@ class SourceHttp:
         method: str = "GET",
         params: Mapping[str, str | int] | None = None,
         json_body: Any = None,
+        form: Mapping[str, str | Secret] | None = None,
         headers: Mapping[str, str] | None = None,
         max_bytes: int | None = None,
     ) -> Any:
@@ -217,6 +223,7 @@ class SourceHttp:
             method=method,
             params=params,
             json_body=json_body,
+            form=form,
             headers={"Accept": "application/json", **(headers or {})},
             max_bytes=max_bytes,
         )
@@ -258,9 +265,17 @@ class SourceHttp:
             raise SourceUnavailable(f"{self.host}: {type(exc).__name__}") from None
 
 
+def _reveal_form(form: Mapping[str, str | Secret] | None) -> dict[str, str] | None:
+    if form is None:
+        return None
+    return {k: v.reveal() if isinstance(v, Secret) else v for k, v in form.items()}
+
+
 def _status_error(host: str, status: int) -> Exception:
-    if status in (401, 403):
-        return AuthenticationFailed(f"{host} refused the credentials ({status})")
+    if status == 401:
+        return AuthenticationFailed(f"{host} refused the credentials (401)")
+    if status == 403:
+        return Forbidden(f"{host} does not allow this for these credentials (403)")
     return SourceUnavailable(f"{host} answered {status}")
 
 

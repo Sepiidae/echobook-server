@@ -1,0 +1,11 @@
+{"results": [
+  {"id": "li-1", "ino": "649644248522215260", "oldLibraryItemId": null, "libraryId": "lib-books", "folderId": "f1",
+   "path": "/audiobooks/Terry Goodkind/Sword of Truth/Vol 1 - 1994 - Wizards First Rule {Sam Tsoutsouvas}", "relPath": "Terry Goodkind/Sword of Truth/Vol 1 - 1994 - Wizards First Rule {Sam Tsoutsouvas}",
+   "isFile": false, "mtimeMs": 1650621074299, "ctimeMs": 1650621074299, "birthtimeMs": 0, "addedAt": 1767000000000, "updatedAt": 1767225600000,
+   "isMissing": false, "isInvalid": false, "mediaType": "book",
+   "media": {"id": "b-1", "metadata": {"title": "Wizards First Rule", "titleIgnorePrefix": "Wizards First Rule", "subtitle": null, "authorName": "Terry Goodkind", "authorNameLF": "Goodkind, Terry", "narratorName": "Sam Tsoutsouvas", "seriesName": "Sword of Truth #1", "genres": ["Fantasy"], "publishedYear": "2008", "publishedDate": null, "publisher": "Brilliance Audio", "description": "...", "isbn": null, "asin": "B002V0QK4C", "language": null, "explicit": false, "abridged": false},
+             "coverPath": "/metadata/items/li-1/cover.jpg", "tags": [], "numTracks": 2, "numAudioFiles": 2, "numChapters": 2, "duration": 36000.5, "size": 268990279, "ebookFormat": "epub"},
+   "numFiles": 5, "size": 268990279},
+  {"id": "li-old", "ino": "1", "libraryId": "lib-books", "addedAt": 1700000000000, "updatedAt": 1700000000000, "mediaType": "book",
+   "media": {"id": "b-old", "metadata": {"title": "Old Book", "authorName": "Someone"}, "coverPath": null, "tags": []}}
+], "total": 2, "limit": 100, "page": 0, "sortBy": "addedAt", "sortDesc": false, "mediaType": "book", "minified": true, "collapseseries": false, "include": "", "offset": 0}

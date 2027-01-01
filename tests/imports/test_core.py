@@ -8,6 +8,7 @@ import respx
 
 from echobook_server.imports import (
     AuthenticationFailed,
+    Forbidden,
     PaginationLoop,
     ResponseTooLarge,
     Secret,
@@ -261,3 +262,20 @@ def test_private_headers_are_dropped_on_a_cross_host_redirect() -> None:
     assert "X-Api-Key" not in sent
     assert "Authorization" not in sent
     assert sent["Accept"] == "a/b"
+
+
+@respx.mock
+def test_403_is_forbidden_and_forms_are_sent() -> None:
+    respx.get(f"{BASE}/api/users").respond(403)
+    login = respx.post(f"{BASE}/api/token").respond(200, json={"access_token": "t"})
+
+    async def scenario() -> None:
+        with pytest.raises(Forbidden):
+            await source().get_json("/api/users")
+        got = await source().get_json(
+            "/api/token", method="POST", form={"username": "u", "password": Secret("pw")}
+        )
+        assert got == {"access_token": "t"}
+
+    asyncio.run(scenario())
+    assert login.calls.last.request.content == b"username=u&password=pw"

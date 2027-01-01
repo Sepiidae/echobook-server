@@ -1,0 +1,18 @@
+{
+  "1:EPUB": {
+    "last_read_positions": [
+      {"device": "browser-1", "cfi": "epubcfi(/6/14!/4/2/10/1:0)", "epoch": 1767000000.5, "pos_frac": 0.42, "format": "EPUB", "user": "reader"},
+      {"device": "browser-2", "cfi": "epubcfi(/6/8!/4/2/1:0)", "epoch": 1766000000.0, "pos_frac": 0.2, "format": "EPUB", "user": "reader"}
+    ],
+    "annotations_map": {
+      "bookmark": [
+        {"type": "bookmark", "title": "The Kings", "pos": "epubcfi(/6/10!/4/2/1:0)", "pos_type": "epubcfi", "timestamp": "2026-12-01T09:00:00.000Z"},
+        {"type": "bookmark", "title": "Gone", "pos": "epubcfi(/6/12!/4/2/1:0)", "pos_type": "epubcfi", "timestamp": "2026-12-02T09:00:00.000Z", "removed": true}
+      ],
+      "highlight": [
+        {"type": "highlight", "uuid": "hl-1", "highlighted_text": "Light is the left hand of darkness", "notes": "the title", "start_cfi": "/2/4/2/8/1:0", "end_cfi": "/2/4/2/8/1:34", "spine_index": 12, "timestamp": "2026-12-03T09:00:00.000Z"}
+      ]
+    }
+  },
+  "1:PDF": {"last_read_positions": [], "annotations_map": {}}
+}

@@ -172,6 +172,7 @@ class CatalogHttp:
         timeout: float | None = None,
         method: str = "GET",
         json: Any = None,
+        data: Mapping[str, str] | None = None,
         private_headers: Iterable[str] = (),
     ) -> AsyncIterator[httpx.Response]:
         """Send a request (GET by default), following redirects and retrying; yield the open final
@@ -199,6 +200,7 @@ class CatalogHttp:
                 target,
                 headers=send_headers,
                 json=json,
+                data=dict(data) if data is not None else None,
                 timeout=timeout if timeout is not None else httpx.USE_CLIENT_DEFAULT,
             )
             try:

@@ -1,0 +1,3 @@
+{"collections": [{"id": "col-1", "libraryId": "lib-books", "name": "Epic Fantasy", "description": "Big books", "cover": null, "coverFullPath": null,
+  "books": [{"id": "li-1", "libraryId": "lib-books", "mediaType": "book", "media": {"metadata": {"title": "Wizards First Rule"}}}],
+  "lastUpdate": 1767225600000, "createdAt": 1767000000000}]}

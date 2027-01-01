@@ -1,0 +1,18 @@
+{
+ "modified": "2026-06-03T08:00:00Z",
+ "device": {
+  "id": "web",
+  "name": "Komga web reader"
+ },
+ "locator": {
+  "href": "OEBPS/chapter3.xhtml",
+  "type": "application/xhtml+xml",
+  "title": "Chapter 3",
+  "locations": {
+   "fragments": [],
+   "progression": 0.42,
+   "position": 17,
+   "totalProgression": 0.31
+  }
+ }
+}

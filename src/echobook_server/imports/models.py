@@ -22,6 +22,10 @@ class AuthenticationFailed(ImportSourceError):
     """The source refused the credentials (401), or they do not allow this (403)."""
 
 
+class Forbidden(AuthenticationFailed):
+    """The credentials work but do not allow this (403): not an admin, a missing permission."""
+
+
 class ResponseTooLarge(ImportSourceError):
     """A response or file exceeded its size limit."""
 

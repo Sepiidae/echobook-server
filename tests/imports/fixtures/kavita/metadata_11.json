@@ -1,0 +1,4 @@
+{"id": 2, "summary": "Everyday adventures.", "genres": [{"id": 4, "title": "Comedy"}],
+ "tags": [{"id": 5, "title": "Slice of Life"}],
+ "writers": [{"id": 9, "name": "Kiyohiko Azuma"}], "publishers": [{"id": 10, "name": "Yen Press"}],
+ "ageRating": 3, "releaseYear": 2003, "language": "ja", "seriesId": 11}

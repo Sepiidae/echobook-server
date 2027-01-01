@@ -1,0 +1,6 @@
+{"libraries": [
+  {"id": "lib-books", "name": "Audiobooks", "folders": [{"id": "f1", "fullPath": "/audiobooks", "libraryId": "lib-books", "addedAt": 1767000000000}],
+   "displayOrder": 1, "icon": "audiobookshelf", "mediaType": "book", "provider": "audible", "settings": {}, "lastScan": 1767000000000, "createdAt": 1767000000000, "lastUpdate": 1767000000000},
+  {"id": "lib-pods", "name": "Podcasts", "folders": [{"id": "f2", "fullPath": "/podcasts", "libraryId": "lib-pods"}],
+   "displayOrder": 2, "icon": "podcast", "mediaType": "podcast", "provider": "itunes", "settings": {}}
+]}

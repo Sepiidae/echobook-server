@@ -1,0 +1,5 @@
+{"users": [
+  {"id": "u-root", "username": "root", "email": "root@example.invalid", "type": "root", "seriesHideFromContinueListening": [], "isActive": true, "isLocked": false, "lastSeen": 1767225600000, "createdAt": 1767000000000, "permissions": {}, "librariesAccessible": [], "itemTagsSelected": [], "hasOpenIDLink": false},
+  {"id": "u-reader", "username": "reader", "email": null, "type": "user", "isActive": true, "isLocked": false, "permissions": {}},
+  {"id": "u-gone", "username": "gone", "email": null, "type": "guest", "isActive": false, "isLocked": false, "permissions": {}}
+]}

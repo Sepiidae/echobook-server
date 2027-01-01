@@ -1,0 +1,8 @@
+[
+  {"id": 21, "order": 1, "chapterId": 1100, "seriesId": 11, "seriesName": "Yotsuba&!",
+   "seriesFormat": 1, "pagesRead": 0, "volumeId": 110, "libraryId": 2, "title": "Yotsuba&! Ch. 1",
+   "libraryType": 0, "libraryName": "Manga", "readingListId": 5},
+  {"id": 20, "order": 0, "chapterId": 1000, "seriesId": 10, "seriesName": "The Left Hand of Darkness",
+   "seriesFormat": 3, "pagesRead": 120, "volumeId": 100, "libraryId": 1,
+   "title": "The Left Hand of Darkness", "libraryType": 2, "libraryName": "Books", "readingListId": 5}
+]

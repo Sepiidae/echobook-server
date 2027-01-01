@@ -6,8 +6,14 @@ credentials are `Secret`s that never reach a log, a repr or an error; paths and 
 source are checked before use.
 """
 
+from .audiobookshelf import AudiobookshelfSource
 from .base import HttpImportSource, ImportSource
+from .booklore import BookloreSource
+from .calibre_library import CalibreLibrarySource
+from .calibre_server import CalibreServerSource
 from .http import Secret, SourceHttp, source_http
+from .kavita import KavitaSource
+from .komga import KomgaSource
 from .models import (
     Asset,
     AssetKind,
@@ -20,6 +26,7 @@ from .models import (
     Collection,
     CollectionKind,
     Contributor,
+    Forbidden,
     Identifier,
     ImportSourceError,
     Library,
@@ -37,23 +44,31 @@ from .models import (
     UnsafeURL,
     User,
 )
+from .storyteller import StorytellerSource
 
 __all__ = [
     "Asset",
     "AssetKind",
+    "AudiobookshelfSource",
     "AuthenticationFailed",
     "Author",
     "Book",
+    "BookloreSource",
     "Bookmark",
+    "CalibreLibrarySource",
+    "CalibreServerSource",
     "Capability",
     "Chapter",
     "Collection",
     "CollectionKind",
     "Contributor",
+    "Forbidden",
     "HttpImportSource",
     "Identifier",
     "ImportSource",
     "ImportSourceError",
+    "KavitaSource",
+    "KomgaSource",
     "Library",
     "MalformedResponse",
     "MediaKind",
@@ -67,6 +82,7 @@ __all__ = [
     "SourceHttp",
     "SourceInfo",
     "SourceUnavailable",
+    "StorytellerSource",
     "UnsafePath",
     "UnsafeURL",
     "User",

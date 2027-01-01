@@ -1,0 +1,3 @@
+[{"id": 1, "name": "Books", "sort": {"field": "title", "direction": "ASCENDING"}, "icon": "pi pi-book", "iconType": "PRIME_NG", "watch": false, "paths": [{"id": 1, "libraryId": 1, "path": "/books"}], "formatPriority": ["EPUB", "PDF"], "allowedFormats": ["EPUB", "PDF", "MOBI"], "organizationMode": "BOOK_PER_FILE", "metadataSource": "EMBEDDED"},
+ {"id": 2, "name": "Audiobooks", "paths": [{"id": 2, "libraryId": 2, "path": "/audiobooks"}], "allowedFormats": ["AUDIOBOOK"]},
+ {"id": "../etc", "name": "Bad id"}]

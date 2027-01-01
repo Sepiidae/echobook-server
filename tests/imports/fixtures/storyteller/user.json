@@ -1,0 +1,2 @@
+{"id": "0192f7a2-0000-7000-8000-00000000aa01", "name": "Ishmael", "username": "ishmael", "email": "ishmael@example.test", "readOnly": false,
+ "permissions": {"bookCreate": true, "bookDelete": true, "bookDownload": true, "bookList": true, "bookProcess": true, "bookRead": true, "bookUpdate": true, "collectionCreate": true, "inviteDelete": true, "inviteList": true, "settingsUpdate": true, "userCreate": true, "userList": true, "userDelete": true, "userUpdate": true}}
