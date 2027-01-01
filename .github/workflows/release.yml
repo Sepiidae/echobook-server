@@ -96,7 +96,8 @@ jobs:
           curl -fsSL -o dist/echobook/echobook-service.exe https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW-x64.exe
           cp packaging/windows/echobook-service.xml dist/echobook/
           mkdir -p out
-          wix build -acceptEula wix7 packaging/windows/echobook-server.wxs -d Version=$VERSION -o out/echobook-server-$VERSION-x64.msi
+          wix build -acceptEula wix7 packaging/windows/echobook-server.wxs -d Version=$VERSION -d Dist="$(pwd -W)/dist/echobook" -o out/echobook-server-$VERSION-x64.msi
+          packaging/windows/check-msi.sh out/echobook-server-$VERSION-x64.msi echobook.exe
       - name: Package (.tar.gz)
         if: runner.os == 'macOS'
         run: mkdir -p out && tar -C dist -czf out/echobook-server-$VERSION-macos-arm64.tar.gz echobook
@@ -113,6 +114,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: out
+          # Only our packages: docker/build-push-action also attaches a .dockerbuild record.
+          pattern: echobook-server-*
           merge-multiple: true
       - name: OpenAPI contract
         run: cp openapi/v1.json out/echobook-openapi-v1.json

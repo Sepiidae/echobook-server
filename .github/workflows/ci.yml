@@ -83,13 +83,27 @@ jobs:
         shell: bash
         run: |
           # The real frozen build takes minutes; the package only needs files to include.
-          mkdir -p dist/echobook
+          mkdir -p dist/echobook/_internal
           echo stand-in > dist/echobook/echobook.exe
+          echo stand-in > dist/echobook/_internal/base_library.zip
           echo stand-in > dist/echobook/echobook-service.exe
           cp packaging/windows/echobook-service.xml dist/echobook/
           dotnet tool install --global wix --version 7.0.1
-          wix build -acceptEula wix7 packaging/windows/echobook-server.wxs -d Version=0.0.0 -o test.msi
-          ls -l test.msi
+          wix build -acceptEula wix7 packaging/windows/echobook-server.wxs -d Version=0.0.1 -d Dist="$(pwd -W)/dist/echobook" -o test.msi
+          packaging/windows/check-msi.sh test.msi echobook.exe
+      - name: Install and uninstall it
+        shell: pwsh
+        run: |
+          $p = Start-Process msiexec -ArgumentList '/i','test.msi','/qn','/l*v','install.log' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content install.log -Tail 40; exit 1 }
+          $dir = "$env:ProgramFiles\EchoBook Server"
+          foreach ($f in 'echobook.exe','echobook-service.exe','echobook-service.xml','_internal\base_library.zip') {
+            if (-not (Test-Path "$dir\$f")) { Write-Error "missing after install: $f"; exit 1 }
+          }
+          $p = Start-Process msiexec -ArgumentList '/x','test.msi','/qn' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { exit 1 }
+          if (Test-Path "$dir\echobook.exe") { Write-Error "still there after uninstall"; exit 1 }
+          Write-Output "installed and uninstalled cleanly"
 
   audit:
     name: Dependency audit

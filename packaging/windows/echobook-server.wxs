@@ -7,7 +7,9 @@
     <MediaTemplate EmbedCab="yes" />
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="EchoBook Server">
-        <Files Include="..\..\dist\echobook\**" />
+        <!-- Dist: absolute path of the frozen build, passed with -d Dist=... (relative paths here
+             don't resolve against the repository, which once produced an empty MSI). -->
+        <Files Include="$(Dist)\**" />
       </Directory>
     </StandardDirectory>
     <CustomAction Id="InstallService" Directory="INSTALLFOLDER" Execute="deferred" Impersonate="no"
