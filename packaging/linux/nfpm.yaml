@@ -1,0 +1,21 @@
+# Builds echobook-server .deb and .rpm from a self-contained PyInstaller build in dist/echobook/.
+# Used by .github/workflows/release.yml: VERSION and ARCH come from the environment.
+name: echobook-server
+version: ${VERSION}
+arch: ${ARCH}
+maintainer: Sepiidae <noreply@github.com>
+description: EchoBook REST API server for ebooks and audiobooks
+license: MIT
+homepage: https://github.com/Sepiidae/echobook-server
+contents:
+  - src: dist/echobook/
+    dst: /opt/echobook-server/bin/
+    type: tree
+  - src: packaging/linux/echobook-server.service
+    dst: /lib/systemd/system/echobook-server.service
+  - dst: /var/lib/echobook
+    type: dir
+    file_info: { mode: 0750 }
+scripts:
+  preinstall: packaging/linux/preinstall.sh
+  postinstall: packaging/linux/postinstall.sh

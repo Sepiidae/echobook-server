@@ -1,0 +1,126 @@
+name: Release
+
+# Runs when a person pushes a v<version> tag. Builds every package, publishes the GitHub release,
+# pushes multi-arch images to GHCR and updates the update feed (latest.json) and apt/dnf repos
+# on gh-pages. Tag only after asking the maintainer: installed servers upgrade from this.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          toml=$(grep -m1 '^version' pyproject.toml | cut -d'"' -f2)
+          [ "$tag" = "$toml" ] || { echo "::error::tag $tag != pyproject.toml $toml"; exit 1; }
+          echo "version=$tag" >> "$GITHUB_OUTPUT"
+
+  docker:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/echobook-server
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+            type=raw,value=latest
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+  binaries:
+    name: Build ${{ matrix.name }}
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x86_64, os: ubuntu-22.04, arch: amd64 }
+          - { name: linux-arm64, os: ubuntu-22.04-arm, arch: arm64 }
+          - { name: windows-x86_64, os: windows-latest, arch: x64 }
+          - { name: macos-arm64, os: macos-latest, arch: arm64 }
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked --no-dev
+      - name: Freeze (PyInstaller)
+        shell: bash
+        run: uv run --with pyinstaller pyinstaller --noconfirm --name echobook --collect-submodules echobook_server packaging/entry.py
+      - name: Package (.deb, .rpm)
+        if: runner.os == 'Linux'
+        run: |
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
+          mkdir -p out
+          ~/go/bin/nfpm package -f packaging/linux/nfpm.yaml -p deb -t out/
+          ~/go/bin/nfpm package -f packaging/linux/nfpm.yaml -p rpm -t out/
+      - name: Package (.msi)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          dotnet tool install --global wix
+          curl -fsSL -o dist/echobook/echobook-service.exe https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW-x64.exe
+          cp packaging/windows/echobook-service.xml dist/echobook/
+          mkdir -p out
+          wix build packaging/windows/echobook-server.wxs -d Version=$VERSION -o out/echobook-server-$VERSION-x64.msi
+      - name: Package (.tar.gz)
+        if: runner.os == 'macOS'
+        run: mkdir -p out && tar -C dist -czf out/echobook-server-$VERSION-macos-arm64.tar.gz echobook
+      - uses: actions/upload-artifact@v4
+        with:
+          name: echobook-server-${{ matrix.name }}
+          path: out/*
+
+  release:
+    needs: [version, docker, binaries]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: OpenAPI contract
+        run: cp openapi/v1.json out/echobook-openapi-v1.json
+      - name: Checksums
+        run: cd out && sha256sum * > SHA256SUMS
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: out/*
+          generate_release_notes: true
+      - name: Update feed (latest.json) and apt/dnf repositories on gh-pages
+        run: packaging/repo/publish.sh "${{ needs.version.outputs.version }}" out
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

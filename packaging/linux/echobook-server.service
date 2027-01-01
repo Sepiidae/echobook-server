@@ -1,0 +1,18 @@
+[Unit]
+Description=EchoBook server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=echobook
+Group=echobook
+Environment=ECHOBOOK_DATA_DIR=/var/lib/echobook
+EnvironmentFile=-/etc/echobook/server.env
+ExecStart=/opt/echobook-server/bin/echobook serve
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/echobook
+
+[Install]
+WantedBy=multi-user.target

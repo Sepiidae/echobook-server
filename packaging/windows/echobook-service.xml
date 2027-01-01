@@ -1,0 +1,10 @@
+<service>
+  <id>EchoBookServer</id>
+  <name>EchoBook Server</name>
+  <description>EchoBook ebook and audiobook library API</description>
+  <executable>%BASE%\echobook.exe</executable>
+  <arguments>serve</arguments>
+  <env name="ECHOBOOK_DATA_DIR" value="%ProgramData%\EchoBook" />
+  <onfailure action="restart" delay="10 sec" />
+  <log mode="roll-by-size" />
+</service>

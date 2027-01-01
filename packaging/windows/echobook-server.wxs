@@ -1,0 +1,25 @@
+<!-- WiX v4+ package for the EchoBook server. Installs the frozen build and registers it as a
+     Windows service through WinSW. NEVER change UpgradeCode: upgrades depend on it. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="EchoBook Server" Manufacturer="Sepiidae" Version="$(Version)"
+           UpgradeCode="6b0f7c52-2f55-4d0e-9a57-2f8a3d9e51b4" Scope="perMachine">
+    <MajorUpgrade DowngradeErrorMessage="A newer EchoBook Server is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="EchoBook Server">
+        <Files Include="..\..\dist\echobook\**" />
+      </Directory>
+    </StandardDirectory>
+    <CustomAction Id="InstallService" Directory="INSTALLFOLDER" Execute="deferred" Impersonate="no"
+                  ExeCommand="&quot;[INSTALLFOLDER]echobook-service.exe&quot; install" Return="ignore" />
+    <CustomAction Id="StartService" Directory="INSTALLFOLDER" Execute="deferred" Impersonate="no"
+                  ExeCommand="&quot;[INSTALLFOLDER]echobook-service.exe&quot; start" Return="ignore" />
+    <CustomAction Id="UninstallService" Directory="INSTALLFOLDER" Execute="deferred" Impersonate="no"
+                  ExeCommand="&quot;[INSTALLFOLDER]echobook-service.exe&quot; uninstall" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="UninstallService" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot;" />
+      <Custom Action="InstallService" After="InstallFiles" Condition="NOT REMOVE" />
+      <Custom Action="StartService" After="InstallService" Condition="NOT REMOVE" />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>

@@ -1,0 +1,97 @@
+{
+  "components": {
+    "schemas": {
+      "ApiRange": {
+        "properties": {
+          "max": {
+            "title": "Max",
+            "type": "integer"
+          },
+          "min": {
+            "title": "Min",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "min",
+          "max"
+        ],
+        "title": "ApiRange",
+        "type": "object"
+      },
+      "Meta": {
+        "description": "What a client checks before it talks to this server.",
+        "properties": {
+          "api": {
+            "$ref": "#/components/schemas/ApiRange"
+          },
+          "min_client": {
+            "$ref": "#/components/schemas/MinClient"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "api",
+          "min_client"
+        ],
+        "title": "Meta",
+        "type": "object"
+      },
+      "MinClient": {
+        "properties": {
+          "desktop": {
+            "title": "Desktop",
+            "type": "string"
+          },
+          "mobile": {
+            "title": "Mobile",
+            "type": "string"
+          },
+          "web": {
+            "title": "Web",
+            "type": "string"
+          }
+        },
+        "required": [
+          "web",
+          "desktop",
+          "mobile"
+        ],
+        "title": "MinClient",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "EchoBook API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/meta": {
+      "get": {
+        "operationId": "meta_api_v1_meta_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Meta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Meta",
+        "tags": [
+          "meta"
+        ]
+      }
+    }
+  }
+}
