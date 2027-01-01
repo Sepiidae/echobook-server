@@ -181,3 +181,43 @@ def test_two_admins_cannot_demote_each_other_at_once(database_url: str) -> None:
                 return len(admins.all())
 
     assert asyncio.run(run()) == 1
+
+
+def test_two_owners_cannot_demote_each_other_at_once(database_url: str) -> None:
+    from echobook_server.models import OrgMember, OrgRole
+    from echobook_server.services import orgs
+
+    async def run() -> int:
+        async with world(database_url) as (maker, _):
+            ann, bob = await _user(maker, "ann", True), await _user(maker, "bob", True)
+            async with maker() as session:
+                ann_user = await session.get(User, ann)
+                assert ann_user is not None
+                org = await orgs.create_org(session, "Family", "family", ann_user)
+                session.add(OrgMember(org_id=org.id, user_id=bob, role=OrgRole.OWNER))
+                await session.commit()
+                org_id = org.id
+
+            async def demote(actor: uuid.UUID, target: uuid.UUID) -> bool:
+                async with maker() as session:
+                    try:
+                        user = await session.get(User, actor)
+                        assert user is not None
+                        acc = await orgs.access(session, user, org_id)
+                        await orgs.set_role(session, acc, target, OrgRole.MEMBER)
+                        await session.commit()
+                        return True
+                    except auth.Conflict:
+                        await session.rollback()
+                        return False
+
+            await asyncio.gather(demote(ann, bob), demote(bob, ann))
+            async with maker() as session:
+                owners = await session.scalars(
+                    select(OrgMember.id).where(
+                        OrgMember.org_id == org_id, OrgMember.role == OrgRole.OWNER
+                    )
+                )
+                return len(owners.all())
+
+    assert asyncio.run(run()) == 1
