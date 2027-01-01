@@ -54,6 +54,21 @@ class Settings(BaseSettings):
     # How often each server process checks whether the daily backup is due (the schedule itself
     # is set by admins: GET/PUT /api/v1/backups/schedule).
     backup_schedule_poll_seconds: float = Field(default=60, gt=0)
+    # Uploads (ARCHITECTURE.md §2.4). Staged files wait here until they're organised into the
+    # repo's storage; default <data_dir>/staging. With several replicas it must be shared.
+    staging_dir: Path | None = None
+    max_upload_bytes: int = Field(default=8 * 1024**3, gt=0)  # one book, all its files
+    max_upload_files: int = Field(default=1000, gt=0)  # files in one book (a folder, a zip)
+    upload_chunk_bytes: int = Field(default=32 * 1024**2, gt=0)  # the largest chunk accepted
+    # An upload nobody has added to for this long is abandoned and its staged bytes removed.
+    upload_expiry_hours: float = Field(default=24, gt=0)
+    # How often each server queues the job that removes abandoned uploads and leftovers.
+    ingest_cleanup_seconds: float = Field(default=3600, gt=0)
+    # Formats accepted, recognised by their content (metadata.Format names). Empty: all of them.
+    ingest_formats: list[str] = Field(default_factory=list)
+
+    def resolved_staging_dir(self) -> Path:
+        return self.staging_dir or self.data_dir / "staging"
 
     def resolved_database_url(self) -> str:
         if self.database_url:

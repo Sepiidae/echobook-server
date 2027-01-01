@@ -3,7 +3,7 @@
 import uuid
 from enum import StrEnum
 
-from sqlalchemy import CheckConstraint, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import CheckConstraint, ForeignKey, String, Text, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..db import Base, IdMixin, TimestampMixin
@@ -57,6 +57,8 @@ class Repo(IdMixin, TimestampMixin, Base):
     path_template: Mapped[str] = mapped_column(String(255), default=DEFAULT_PATH_TEMPLATE)
     # Shared over DLNA only when the server allows it too (config.dlna_shares_repo).
     dlna_enabled: Mapped[bool] = mapped_column(default=False)
+    # Approve uploads without review when their metadata is confident and they duplicate nothing.
+    auto_approve: Mapped[bool] = mapped_column(default=False, server_default=false())
 
 
 class RepoShare(IdMixin, TimestampMixin, Base):

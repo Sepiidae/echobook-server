@@ -24,6 +24,7 @@ dependencies = [
     "pypdf>=7.4.2",
     "tinytag>=2.3.4",
     "httpx>=0.27",
+    "pillow>=11",
 ]
 
 [project.scripts]

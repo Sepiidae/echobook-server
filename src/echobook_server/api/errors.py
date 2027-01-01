@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..services import auth, orgs
+from ..services import auth, ingest, orgs
 from .deps import http_error
 
 
@@ -16,6 +16,14 @@ async def service_errors(session: AsyncSession) -> AsyncIterator[None]:
     changes first."""
     try:
         yield
+    except ingest.NoRoom as exc:
+        await session.rollback()
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, str(exc)) from None
+    except ingest.OffsetMismatch as exc:
+        await session.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, str(exc), headers={"Upload-Offset": str(exc.received)}
+        ) from None
     except orgs.NotFound:
         await session.rollback()
         raise HTTPException(status.HTTP_404_NOT_FOUND, "not found") from None

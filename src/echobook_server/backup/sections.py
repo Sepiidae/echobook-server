@@ -36,6 +36,16 @@ TABLE_SECTIONS: dict[str, Section] = {
     "storage_grant": Section.STORAGE,
     "repo": Section.LIBRARY,
     "repo_share": Section.LIBRARY,
+    "book": Section.LIBRARY,
+    "author": Section.LIBRARY,
+    "book_author": Section.LIBRARY,
+    "series": Section.LIBRARY,
+    "book_file": Section.LIBRARY,
+    "cover": Section.LIBRARY,
+    # Uploads in progress and their history: work state like the job queue (an item points at its
+    # job), and unfinished ones need staged bytes that live outside the database.
+    "ingest_item": Section.JOBS,
+    "ingest_file": Section.JOBS,
     "job": Section.JOBS,
     "job_task": Section.JOBS,
     "server_setting": Section.SETTINGS,

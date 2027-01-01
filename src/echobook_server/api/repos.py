@@ -31,6 +31,7 @@ def _out(request: Request, acc: repos.RepoAccess) -> RepoOut:
         dlna_active=dlna_shares_repo(settings, repo.dlna_enabled),
         my_permission=acc.permission.value,
         created_at=repo.created_at,
+        auto_approve=repo.auto_approve,
     )
 
 
@@ -97,6 +98,8 @@ async def update_repo(
             acc.repo.path_template = repos.check_path_template(body.path_template)
         if body.dlna_enabled is not None:
             acc.repo.dlna_enabled = body.dlna_enabled
+        if body.auto_approve is not None:
+            acc.repo.auto_approve = body.auto_approve
     await session.commit()
     return _out(request, acc)
 

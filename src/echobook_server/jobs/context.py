@@ -9,7 +9,7 @@ overwrite the work of the run that takes over (even on the same worker).
 import asyncio
 import contextlib
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from typing import Any, NoReturn
@@ -96,8 +96,11 @@ class JobContext:
         maker: async_sessionmaker[AsyncSession],
         job: Job,
         worker_id: str,
+        resources: Mapping[str, Any] | None = None,
     ) -> None:
         self.sessionmaker = maker
+        # What the server gives handlers (settings, the secret box), by name.
+        self.resources: Mapping[str, Any] = resources or {}
         self.job_id = job.id
         self.kind = job.kind
         self.params: dict[str, Any] = dict(job.params or {})

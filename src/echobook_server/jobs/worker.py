@@ -111,6 +111,7 @@ class Worker:
         poll_seconds: float = 2,
         limits: Mapping[str, int] | None = None,
         worker_id: str | None = None,
+        resources: Mapping[str, Any] | None = None,
     ) -> None:
         if slots < 1:
             raise ValueError("a worker needs at least one slot")
@@ -121,6 +122,7 @@ class Worker:
         self.poll_seconds = poll_seconds
         self.limits = dict(limits or {})
         self.id = worker_id or new_worker_id()
+        self.resources = dict(resources or {})  # handed to every handler as ctx.resources
         self._running: set[asyncio.Task[None]] = set()
         # Claimed jobs whose run hasn't started yet: handed back if the worker stops first.
         self._unstarted: dict[uuid.UUID, str | None] = {}
@@ -313,7 +315,7 @@ class Worker:
     async def run_job(self, job: Job) -> None:
         """Run a claimed job's handler and record how it ended."""
         self._unstarted.pop(job.id, None)
-        ctx = JobContext(self.maker, job, self.id)
+        ctx = JobContext(self.maker, job, self.id, self.resources)
         heartbeat = asyncio.create_task(self._heartbeat(ctx))
         try:
             kind = self.registry.get(job.kind)
