@@ -8,7 +8,7 @@ from typing import Any
 from sqlalchemy import JSON, ForeignKey, Index, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from ..db import Base, IdMixin, TimestampMixin
+from ..db import Base, IdMixin, TimestampMixin, db_now
 
 
 class JobStatus(StrEnum):
@@ -49,6 +49,10 @@ class Job(IdMixin, TimestampMixin, Base):
         Index("ix_job_updated_at", "updated_at"),  # the event streams look for changes
     )
 
+    # The database's clock, not this replica's, so event streams can follow changes in order.
+    updated_at: Mapped[datetime] = mapped_column(default=db_now(), onupdate=db_now())
+    __mapper_args__ = {"eager_defaults": True}  # noqa: RUF012 - read the new time back on flush
+
     kind: Mapped[str] = mapped_column(String(64))
     owner_user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("user_account.id", ondelete="CASCADE"), index=True
@@ -64,9 +68,14 @@ class Job(IdMixin, TimestampMixin, Base):
     eta_at: Mapped[datetime | None]
     message: Mapped[str] = mapped_column(Text, default="")
     priority: Mapped[int] = mapped_column(default=0)  # higher runs first, then oldest first
-    attempts: Mapped[int] = mapped_column(default=0)  # claims so far
+    # Runs lost to a worker that died or stalled past its lease. Pausing, resuming and shutting a
+    # worker down don't count.
+    attempts: Mapped[int] = mapped_column(default=0)
     max_attempts: Mapped[int] = mapped_column(default=3)
-    worker_id: Mapped[str | None] = mapped_column(String(128))
+    worker_id: Mapped[str | None] = mapped_column(String(128))  # who runs it, for people
+    # A new token for each claim. Every write a run makes checks it, so a run that lost its lease
+    # can't write even when the same worker has claimed the job again.
+    lease_id: Mapped[str | None] = mapped_column(String(32))
     lease_expires_at: Mapped[datetime | None]
     started_at: Mapped[datetime | None]
     finished_at: Mapped[datetime | None]

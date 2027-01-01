@@ -7,14 +7,16 @@ Claiming is safe with any number of workers and replicas:
    one at a time across the whole server. Claims are short and rare (only when a worker has a free
    slot and there is work), so this costs little, and it makes the per-kind concurrency limits
    exact: nobody else can start a job between counting the running jobs and claiming one.
-2. Inside it, the claim is a conditional `UPDATE job ... WHERE id = :id AND (status = 'queued' OR
-   (status = 'running' AND lease_expires_at < now))` with a rowcount check, so even without the
-   lock a job can't be claimed twice.
+2. Inside it, the claim is a conditional `UPDATE job ... WHERE id = :id AND status = 'queued'`
+   with a rowcount check, so even without the lock a job can't be claimed twice.
 
-A claimed job carries a lease (`worker_id`, `lease_expires_at`). The worker renews it with
-heartbeats while the handler runs. If the worker dies, the lease expires and the job is claimable
-again; the new run skips the tasks that were finished. A job whose lease expired `max_attempts`
-times fails instead, so a job that crashes its worker can't loop forever.
+A claimed job carries a lease: a token new to this claim (`lease_id`) and an expiry, both judged
+by the database's clock so replicas' clocks don't matter. The worker renews the lease with
+heartbeats, but only while it hasn't run out. Every write the run makes checks the token and the
+expiry, so once the lease has run out the run can't write anything, and it stops at its next
+checkpoint. Expired jobs go back to the queue at the next claim (the "sweep"), counting one
+attempt; the new run skips the tasks that were finished. A job that has lost `max_attempts` runs
+this way fails instead, so a job that crashes its worker can't loop forever.
 """
 
 import asyncio
@@ -24,21 +26,30 @@ import os
 import socket
 import uuid
 from collections.abc import Mapping
-from datetime import datetime, timedelta
+from typing import Any
 
-from sqlalchemy import ColumnElement, and_, func, or_, select, update
+from sqlalchemy import ColumnElement, and_, case, func, literal, null, or_, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from ..db import utcnow
+from ..db import UtcDateTime, db_now, utcnow
 from ..models import Job, JobControl, JobStatus, ServerSetting
-from .context import Cancelled, JobContext, JobFailed, LeaseLost, Paused, WaitForUser
+from .context import (
+    Cancelled,
+    JobContext,
+    JobFailed,
+    LeaseLost,
+    Paused,
+    WaitForUser,
+    owned_by,
+)
 from .registry import Registry, Result
 
 log = logging.getLogger(__name__)
 
 CLAIM_LOCK = "jobs.claim_lock"
+LOST_TOO_OFTEN = "the job stopped its worker too many times"
 
 
 def _rowcount(result: object) -> int:
@@ -46,15 +57,47 @@ def _rowcount(result: object) -> int:
     return result.rowcount
 
 
-def claimable(now: datetime) -> ColumnElement[bool]:
-    return or_(
-        Job.status == JobStatus.QUEUED,
-        and_(Job.status == JobStatus.RUNNING, Job.lease_expires_at < now),
-    )
+def _expired() -> ColumnElement[bool]:
+    return and_(Job.status == JobStatus.RUNNING, Job.lease_expires_at < db_now())
 
 
 def new_worker_id() -> str:
     return f"{socket.gethostname()[:80]}:{os.getpid()}:{uuid.uuid4().hex[:8]}"
+
+
+def _now() -> Any:
+    return literal(utcnow(), UtcDateTime())
+
+
+# Giving up the lease. `control` goes last: MariaDB evaluates SET from left to right, and the
+# CASE expressions before it must see the control the user asked for.
+_RELEASED: list[tuple[Any, Any]] = [
+    (Job.eta_at, None),
+    (Job.worker_id, None),
+    (Job.lease_id, None),
+    (Job.lease_expires_at, None),
+    (Job.control, None),
+]
+
+
+def _settled(otherwise: JobStatus) -> list[tuple[Any, Any]]:
+    """A run that stops without finishing obeys a pending cancel or pause; with none pending, the
+    job becomes `otherwise`. One atomic UPDATE, so a cancel, pause or resume that arrives while
+    the run is stopping is never lost."""
+    cancel = Job.control == JobControl.CANCEL
+    pause = Job.control == JobControl.PAUSE
+    return [
+        (
+            Job.status,
+            case(
+                (cancel, JobStatus.CANCELLED.value),
+                (pause, JobStatus.PAUSED.value),
+                else_=otherwise.value,
+            ),
+        ),
+        (Job.finished_at, case((cancel, _now()), else_=null())),
+        *_RELEASED,
+    ]
 
 
 class Worker:
@@ -74,11 +117,13 @@ class Worker:
         self.maker = maker
         self.registry = registry
         self.slots = slots
-        self.lease = timedelta(seconds=lease_seconds)
+        self.lease_seconds = lease_seconds
         self.poll_seconds = poll_seconds
         self.limits = dict(limits or {})
         self.id = worker_id or new_worker_id()
         self._running: set[asyncio.Task[None]] = set()
+        # Claimed jobs whose run hasn't started yet: handed back if the worker stops first.
+        self._unstarted: dict[uuid.UUID, str | None] = {}
         self._wake: asyncio.Event | None = None
         self._stopping = False
         self._loop_task: asyncio.Task[None] | None = None
@@ -109,32 +154,37 @@ class Worker:
                 await session.rollback()
         raise RuntimeError("could not take the job claim lock")
 
-    async def _sweep(self, session: AsyncSession, now: datetime) -> None:
-        """Settle jobs whose worker died: obey a pending cancel or pause, and fail jobs that have
-        used up their attempts."""
-        expired = and_(Job.status == JobStatus.RUNNING, Job.lease_expires_at < now)
-        released = {"worker_id": None, "lease_expires_at": None, "eta_at": None, "control": None}
-        for where, values in (
-            (
-                Job.control == JobControl.CANCEL,
-                {"status": JobStatus.CANCELLED, "finished_at": now},
-            ),
-            (Job.control == JobControl.PAUSE, {"status": JobStatus.PAUSED}),
-            (
-                Job.attempts >= Job.max_attempts,
-                {
-                    "status": JobStatus.FAILED,
-                    "finished_at": now,
-                    "message": "the job stopped its worker too many times",
-                },
-            ),
-        ):
-            await session.execute(
-                update(Job)
-                .where(expired, where)
-                .values(**released, **values)
-                .execution_options(synchronize_session=False)
+    async def _sweep(self, session: AsyncSession) -> None:
+        """Settle runs whose lease ran out (their worker died or stalled): obey a pending cancel
+        or pause; otherwise count a lost attempt and queue the job again, or fail it once it has
+        lost `max_attempts` runs."""
+        cancel = Job.control == JobControl.CANCEL
+        pause = Job.control == JobControl.PAUSE
+        free = Job.control.is_(None)
+        spent = Job.attempts + 1 >= Job.max_attempts
+        await session.execute(
+            update(Job)
+            .where(_expired())
+            .ordered_values(
+                (
+                    Job.status,
+                    case(
+                        (cancel, JobStatus.CANCELLED.value),
+                        (pause, JobStatus.PAUSED.value),
+                        (spent, JobStatus.FAILED.value),
+                        else_=JobStatus.QUEUED.value,
+                    ),
+                ),
+                (
+                    Job.finished_at,
+                    case((cancel, _now()), (and_(free, spent), _now()), else_=null()),
+                ),
+                (Job.message, case((and_(free, spent), LOST_TOO_OFTEN), else_=Job.message)),
+                (Job.attempts, case((free, Job.attempts + 1), else_=Job.attempts)),
+                *_RELEASED,
             )
+            .execution_options(synchronize_session=False)
+        )
 
     async def claim(self) -> Job | None:
         """Claim the next job this worker can run, or None."""
@@ -143,24 +193,23 @@ class Worker:
             return None
         async with self.maker() as session:  # cheap look first, without the lock
             waiting = await session.scalar(
-                select(Job.id).where(claimable(utcnow()), Job.kind.in_(kinds)).limit(1)
+                select(Job.id)
+                .where(or_(Job.status == JobStatus.QUEUED, _expired()), Job.kind.in_(kinds))
+                .limit(1)
             )
         if waiting is None:
             return None
         async with self.maker() as session:
             await self._lock(session)
-            now = utcnow()
-            await self._sweep(session, now)
+            await self._sweep(session)
+            # Every running job counts, whatever its lease says: a run isn't over until the
+            # sweep has settled it.
             running: dict[str, int] = dict(
                 (row[0], row[1])
                 for row in (
                     await session.execute(
                         select(Job.kind, func.count())
-                        .where(
-                            Job.status == JobStatus.RUNNING,
-                            Job.lease_expires_at >= now,
-                            Job.kind.in_(kinds),
-                        )
+                        .where(Job.status == JobStatus.RUNNING, Job.kind.in_(kinds))
                         .group_by(Job.kind)
                     )
                 )
@@ -170,7 +219,7 @@ class Worker:
             if open_kinds:
                 job_id = await session.scalar(
                     select(Job.id)
-                    .where(claimable(now), Job.kind.in_(open_kinds))
+                    .where(Job.status == JobStatus.QUEUED, Job.kind.in_(open_kinds))
                     .order_by(Job.priority.desc(), Job.created_at, Job.id)
                     .limit(1)
                 )
@@ -179,13 +228,13 @@ class Worker:
                 return None
             claimed = await session.execute(
                 update(Job)
-                .where(Job.id == job_id, claimable(now))
+                .where(Job.id == job_id, Job.status == JobStatus.QUEUED)
                 .values(
                     status=JobStatus.RUNNING,
                     worker_id=self.id,
-                    lease_expires_at=now + self.lease,
-                    attempts=Job.attempts + 1,
-                    started_at=func.coalesce(Job.started_at, now),
+                    lease_id=uuid.uuid4().hex,
+                    lease_expires_at=db_now(self.lease_seconds),
+                    started_at=func.coalesce(Job.started_at, utcnow()),
                     finished_at=None,
                 )
                 .execution_options(synchronize_session=False)
@@ -201,37 +250,56 @@ class Worker:
 
     # -- running -------------------------------------------------------------------------------
 
-    async def _finish(self, job_id: uuid.UUID, **values: object) -> None:
-        """Record the outcome and release the lease, if this worker still owns the job."""
-        values.setdefault("eta_at", None)
+    async def _write(self, job_id: uuid.UUID, lease_id: str | None, values: list[Any]) -> bool:
+        """Record how a run ended, if the run still owns the job."""
         async with self.maker() as session:
-            await session.execute(
+            result = await session.execute(
                 update(Job)
-                .where(
-                    Job.id == job_id,
-                    Job.worker_id == self.id,
-                    Job.status == JobStatus.RUNNING,
-                )
-                .values(worker_id=None, lease_expires_at=None, control=None, **values)
+                .where(owned_by(job_id, lease_id))
+                .ordered_values(*values)
                 .execution_options(synchronize_session=False)
             )
             await session.commit()
+        return _rowcount(result) == 1
+
+    async def _finish(self, ctx: JobContext, status: JobStatus, **values: Any) -> None:
+        ordered = [
+            (Job.status, status.value),
+            (Job.finished_at, utcnow()),
+            *((getattr(Job, name), value) for name, value in values.items()),
+            *_RELEASED,
+        ]
+        await self._write(ctx.job_id, ctx.lease_id, ordered)
+
+    async def _settle(
+        self,
+        job_id: uuid.UUID,
+        lease_id: str | None,
+        otherwise: JobStatus = JobStatus.QUEUED,
+        message: str | None = None,
+    ) -> None:
+        values = _settled(otherwise)
+        if message is not None:
+            values.insert(0, (Job.message, message))
+        if await self._write(job_id, lease_id, values):
+            self.wake()  # a job that went back to the queue can run again at once
 
     async def _heartbeat(self, ctx: JobContext) -> None:
-        interval = self.lease.total_seconds() / 3
+        interval = self.lease_seconds / 3
         while True:
             await asyncio.sleep(interval)
             try:
                 async with self.maker() as session:
+                    # owned_by() includes "the lease hasn't run out": an expired lease is never
+                    # renewed. The run is lost then, and the sweep gives the job to another run.
                     renewed = await session.execute(
                         update(Job)
-                        .where(
-                            Job.id == ctx.job_id,
-                            Job.worker_id == self.id,
-                            Job.status == JobStatus.RUNNING,
-                        )
+                        .where(owned_by(ctx.job_id, ctx.lease_id))
                         # Keep updated_at as it is: a heartbeat isn't news for event streams.
-                        .values(lease_expires_at=utcnow() + self.lease, updated_at=Job.updated_at)
+                        .values(
+                            lease_expires_at=db_now(self.lease_seconds),
+                            updated_at=Job.updated_at,
+                        )
                         .execution_options(synchronize_session=False)
                     )
                     await session.commit()
@@ -244,6 +312,7 @@ class Worker:
 
     async def run_job(self, job: Job) -> None:
         """Run a claimed job's handler and record how it ended."""
+        self._unstarted.pop(job.id, None)
         ctx = JobContext(self.maker, job, self.id)
         heartbeat = asyncio.create_task(self._heartbeat(ctx))
         try:
@@ -251,34 +320,25 @@ class Worker:
             if kind is None:
                 raise JobFailed(f"this server can't run {job.kind!r} jobs")
             result: Result = await kind.handler(ctx)
-            await self._finish(
-                job.id, status=JobStatus.DONE, progress=100, result=result, finished_at=utcnow()
-            )
-        except Cancelled:
-            await self._finish(job.id, status=JobStatus.CANCELLED, finished_at=utcnow())
-        except Paused:
-            await self._finish(job.id, status=JobStatus.PAUSED)
+            await self._finish(ctx, JobStatus.DONE, progress=100, result=result)
+        except (Cancelled, Paused):
+            # Whatever the user asks for by the time this lands wins (see _settled).
+            await self._settle(ctx.job_id, ctx.lease_id)
         except WaitForUser as exc:
-            await self._finish(job.id, status=JobStatus.WAITING_FOR_USER, message=exc.message)
+            await self._settle(ctx.job_id, ctx.lease_id, JobStatus.WAITING_FOR_USER, exc.message)
         except LeaseLost:
-            log.warning("job %s: lost its lease; another worker has it", job.id)
+            log.warning("job %s: lost its lease; another run will have it", job.id)
         except JobFailed as exc:
-            await self._finish(
-                job.id, status=JobStatus.FAILED, message=str(exc), finished_at=utcnow()
-            )
+            await self._finish(ctx, JobStatus.FAILED, message=str(exc))
         except asyncio.CancelledError:
-            # The worker is shutting down: give the job back at once, without using up an attempt.
-            await asyncio.shield(
-                self._finish(job.id, status=JobStatus.QUEUED, attempts=Job.attempts - 1)
-            )
+            # The worker is shutting down: give the job back at once (or obey a pending cancel
+            # or pause), without counting an attempt.
+            await asyncio.shield(self._settle(ctx.job_id, ctx.lease_id))
             raise
         except Exception as exc:
             log.exception("job %s (%s) failed", job.id, job.kind)
             await self._finish(
-                job.id,
-                status=JobStatus.FAILED,
-                message=f"unexpected error ({type(exc).__name__})",
-                finished_at=utcnow(),
+                ctx, JobStatus.FAILED, message=f"unexpected error ({type(exc).__name__})"
             )
         finally:
             heartbeat.cancel()
@@ -311,6 +371,7 @@ class Worker:
                 except Exception:
                     log.warning("could not look for jobs", exc_info=True)
             if job is not None:
+                self._unstarted[job.id] = job.lease_id
                 task = asyncio.create_task(self.run_job(job))
                 self._running.add(task)
                 task.add_done_callback(self._done)
@@ -331,7 +392,11 @@ class Worker:
         self._stopping = True
         self.wake()
         if self._loop_task is not None:
-            await self._loop_task
+            await self._loop_task  # no more claims after this
         for task in list(self._running):
             task.cancel()
         await asyncio.gather(*self._running, return_exceptions=True)
+        # A run cancelled before it started never got to give its job back.
+        for job_id, lease_id in list(self._unstarted.items()):
+            await self._settle(job_id, lease_id)
+        self._unstarted.clear()

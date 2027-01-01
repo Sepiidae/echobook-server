@@ -19,8 +19,8 @@ from ..models import FINISHED, Job, JobControl, JobStatus, JobTask, TaskStatus, 
 from .auth import Conflict, InvalidInput
 from .orgs import NotFound
 
-# Owners may only move their own jobs back (to let their other jobs go first), never ahead of
-# other people's. Administrators may order the whole queue.
+# Owners may only move their own jobs back (to let their other jobs go first): never ahead of
+# other people's, and never above where they are now. Administrators may order the whole queue.
 OWNER_PRIORITY = range(-100, 1)
 ADMIN_PRIORITY = range(-1000, 1001)
 PAUSABLE = (JobStatus.QUEUED,)
@@ -250,8 +250,13 @@ async def reorder(session: AsyncSession, user: User, job_id: uuid.UUID, priority
     if priority not in allowed:
         raise InvalidInput(f"priority must be from {allowed.start} to {allowed.stop - 1}")
     await get_job(session, user, job_id)
-    done = await _change(session, job_id, Job.status.not_in(FINISHED), priority=priority)
+    where: list[ColumnElement[bool]] = [Job.status.not_in(FINISHED)]
+    if not user.is_admin:  # owners may only move a job back, never undo an admin's demotion
+        where.append(Job.priority >= priority)
+    done = await _change(session, job_id, *where, priority=priority)
     job = await get_job(session, user, job_id)
     if not done:
-        raise _finished(job)
+        if job.status in FINISHED:
+            raise _finished(job)
+        raise InvalidInput(f"you can only move this job back: its priority is {job.priority}")
     return job

@@ -35,6 +35,7 @@ def upgrade() -> None:
         sa.Column("attempts", sa.Integer(), nullable=False),
         sa.Column("max_attempts", sa.Integer(), nullable=False),
         sa.Column("worker_id", sa.String(length=128), nullable=True),
+        sa.Column("lease_id", sa.String(length=32), nullable=True),
         sa.Column("lease_expires_at", echobook_server.db.UtcDateTime(timezone=True), nullable=True),
         sa.Column("started_at", echobook_server.db.UtcDateTime(timezone=True), nullable=True),
         sa.Column("finished_at", echobook_server.db.UtcDateTime(timezone=True), nullable=True),

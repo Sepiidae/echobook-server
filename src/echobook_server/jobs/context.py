@@ -1,9 +1,9 @@
 """What a job handler gets: its input, progress reporting, tasks, and checkpoints.
 
-Every write the context makes is guarded by `worker_id = <this worker> AND status = 'running'`, in
-the same transaction. If another worker has taken the job over (this worker's lease expired), the
-guard matches nothing and the handler is stopped with LeaseLost instead of overwriting the new
-owner's work.
+Every write the context makes is guarded by `owned_by`: this run's lease token, status running,
+and a lease that hasn't run out by the database's clock, in the same transaction. Once the lease
+has run out, the guard matches nothing and the handler is stopped with LeaseLost, so it can't
+overwrite the work of the run that takes over (even on the same worker).
 """
 
 import asyncio
@@ -14,11 +14,11 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from typing import Any, NoReturn
 
-from sqlalchemy import func, select, update
+from sqlalchemy import ColumnElement, and_, func, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from ..db import utcnow
+from ..db import db_now, utcnow
 from ..models import Job, JobControl, JobStatus, JobTask, TaskStatus
 from .registry import Result
 
@@ -50,6 +50,16 @@ class WaitForUser(Exception):
 class JobFailed(Exception):
     """Raise to fail the job with a message the user will see. Other exceptions fail it with a
     generic message (their text may hold details not meant for users) and are logged."""
+
+
+def owned_by(job_id: uuid.UUID, lease_id: str | None) -> ColumnElement[bool]:
+    """The job is still this run's: same claim, still running, lease not yet run out."""
+    return and_(
+        Job.id == job_id,
+        Job.lease_id == lease_id,
+        Job.status == JobStatus.RUNNING,
+        Job.lease_expires_at >= db_now(),
+    )
 
 
 def _rowcount(result: object) -> int:
@@ -95,6 +105,7 @@ class JobContext:
         self.repo_id = job.repo_id
         self.attempt = job.attempts
         self.worker_id = worker_id
+        self.lease_id = job.lease_id
         # Progress when this run started, to estimate the time left from this run's pace.
         self._start_progress = job.progress
         self._run_started = utcnow()
@@ -103,11 +114,7 @@ class JobContext:
         self.lost = False
 
     def _guard(self) -> Any:
-        return update(Job).where(
-            Job.id == self.job_id,
-            Job.worker_id == self.worker_id,
-            Job.status == JobStatus.RUNNING,
-        )
+        return update(Job).where(owned_by(self.job_id, self.lease_id))
 
     @asynccontextmanager
     async def owned(self) -> AsyncIterator[AsyncSession]:
@@ -121,7 +128,7 @@ class JobContext:
     async def _touch(self, session: AsyncSession, **values: Any) -> None:
         result = await session.execute(
             self._guard()
-            .values(updated_at=utcnow(), **values)
+            .values(updated_at=db_now(), **values)
             .execution_options(synchronize_session=False)
         )
         if _rowcount(result) != 1:
@@ -168,10 +175,10 @@ class JobContext:
         async with self.sessionmaker() as session:
             row = (
                 await session.execute(
-                    select(Job.control, Job.worker_id, Job.status).where(Job.id == self.job_id)
+                    select(Job.control).where(owned_by(self.job_id, self.lease_id))
                 )
             ).one_or_none()
-        if row is None or row.worker_id != self.worker_id or row.status != JobStatus.RUNNING:
+        if row is None:
             self.lost = True
             raise LeaseLost()
         if row.control == JobControl.CANCEL:

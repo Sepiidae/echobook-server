@@ -281,7 +281,7 @@ class JobOut(BaseModel):
     eta_at: datetime | None  # estimated finish, while running
     message: str
     priority: int  # higher runs first, then the oldest
-    attempts: int
+    attempts: int  # runs lost to a worker that died or stalled; it fails at max_attempts
     max_attempts: int
     created_at: datetime
     started_at: datetime | None

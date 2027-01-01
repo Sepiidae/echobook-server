@@ -11,7 +11,7 @@ from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, MetaData, String, event
+from sqlalchemy import JSON, DateTime, Integer, MetaData, String, event, literal
 from sqlalchemy.dialects import mysql
 from sqlalchemy.engine import Dialect
 from sqlalchemy.ext.asyncio import (
@@ -20,7 +20,10 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
+from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.sql.compiler import SQLCompiler
+from sqlalchemy.sql.functions import FunctionElement
 from sqlalchemy.types import TypeDecorator, TypeEngine, Uuid
 
 # Stable constraint names, so migrations can drop or alter them on every database.
@@ -76,6 +79,46 @@ class UtcDateTime(TypeDecorator[datetime]):
         if value is None:
             return None
         return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
+class db_now(FunctionElement[datetime]):
+    """The database's current UTC time, plus `seconds`, as SQL. Leases are compared and set with
+    this rather than each replica's clock, so replicas whose clocks differ still agree on when a
+    lease runs out. Values match how UtcDateTime stores times on each database."""
+
+    type = UtcDateTime()
+    inherit_cache = True
+
+    def __init__(self, seconds: float = 0) -> None:
+        super().__init__(literal(round(seconds * 1_000_000), Integer()))
+
+
+@compiles(db_now)
+def _db_now_default(element: db_now, compiler: SQLCompiler, **kw: Any) -> str:
+    micros = compiler.process(element.clauses, **kw)
+    return f"(CURRENT_TIMESTAMP + {micros} * INTERVAL '1 microsecond')"
+
+
+@compiles(db_now, "postgresql")
+def _db_now_postgresql(element: db_now, compiler: SQLCompiler, **kw: Any) -> str:
+    # clock_timestamp(), not now(): now() is when the transaction began, which may be long
+    # before a claim gets the lock.
+    micros = compiler.process(element.clauses, **kw)
+    return f"(clock_timestamp() + {micros} * INTERVAL '1 microsecond')"
+
+
+@compiles(db_now, "mysql")
+@compiles(db_now, "mariadb")
+def _db_now_mysql(element: db_now, compiler: SQLCompiler, **kw: Any) -> str:
+    micros = compiler.process(element.clauses, **kw)
+    return f"DATE_ADD(UTC_TIMESTAMP(6), INTERVAL {micros} MICROSECOND)"
+
+
+@compiles(db_now, "sqlite")
+def _db_now_sqlite(element: db_now, compiler: SQLCompiler, **kw: Any) -> str:
+    # SQLite keeps UTC text with six decimals; its clock gives milliseconds.
+    micros = compiler.process(element.clauses, **kw)
+    return f"(strftime('%Y-%m-%d %H:%M:%f', 'now', ({micros} / 1000000.0) || ' seconds') || '000')"
 
 
 class Base(DeclarativeBase):

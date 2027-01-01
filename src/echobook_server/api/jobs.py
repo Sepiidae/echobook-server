@@ -10,9 +10,10 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..db import utcnow
+from ..db import db_now
 from ..models import Job, JobTask, User
 from ..services import jobs
 from ..services.orgs import NotFound
@@ -22,10 +23,11 @@ from .schemas import JobDetail, JobOut, JobReorder, JobStatusName, JobTaskOut
 
 router = APIRouter(prefix="/api/v1/jobs", tags=["jobs"])
 
-# Event streams look again at changes this far back, in case replicas' clocks differ a little.
-CLOCK_SLACK = timedelta(seconds=10)
+# job.updated_at comes from the database's clock, so replicas agree on it. But a transaction can
+# commit a little after the time it wrote, so streams look again this far back each time.
+COMMIT_SLACK_SECONDS = 10.0
 KEEPALIVE_SECONDS = 15.0
-EVENTS_PER_POLL = 500
+EVENTS_PAGE = 500
 SSE_RESPONSE: dict[int | str, dict[str, Any]] = {
     200: {
         "description": "Server-Sent Events. `event: job` carries the job as JSON (with its tasks "
@@ -122,9 +124,8 @@ async def _events(
         seen: dict[uuid.UUID, tuple[str, datetime]] = {}
         event_id = 0
         last_sent = time.monotonic()
-        watermark = utcnow() - CLOCK_SLACK
+        watermark: datetime | None = None
         while not await request.is_disconnected():
-            started = utcnow()
             changes: list[tuple[uuid.UUID, datetime, str]] = []
             async with maker() as session:
                 user = await session.get(User, user_id)
@@ -140,21 +141,19 @@ async def _events(
                     detail = await job_detail(session, job)
                     changes.append((job.id, job.updated_at, detail.model_dump_json()))
                 else:
-                    rows = await session.scalars(
-                        jobs.listing(user, everyone=everyone)
-                        .where(Job.updated_at >= watermark)
-                        .order_by(Job.updated_at)
-                        .limit(EVENTS_PER_POLL)
-                    )
-                    changes = [(j.id, j.updated_at, job_out(j).model_dump_json()) for j in rows]
+                    if watermark is None:  # only changes from now on
+                        watermark = await session.scalar(select(db_now(-COMMIT_SLACK_SECONDS)))
+                    assert watermark is not None
+                    changes = await _changed_since(session, user, everyone, watermark)
             for changed_id, updated_at, data in changes:
                 if changed_id not in seen or seen[changed_id][0] != data:
                     event_id += 1
                     last_sent = time.monotonic()
                     yield f"event: job\nid: {event_id}\ndata: {data}\n\n"
                 seen[changed_id] = (data, updated_at)
-            if job_id is None:
-                watermark = started - CLOCK_SLACK
+            if job_id is None and changes and watermark is not None:
+                newest = max(updated_at for _, updated_at, _ in changes)
+                watermark = max(watermark, newest - timedelta(seconds=COMMIT_SLACK_SECONDS))
                 for old in [key for key, (_, at) in seen.items() if at < watermark]:
                     del seen[old]
             if time.monotonic() - last_sent >= KEEPALIVE_SECONDS:
@@ -163,6 +162,29 @@ async def _events(
             await asyncio.sleep(poll)
     finally:
         app.state.event_streams -= 1
+
+
+async def _changed_since(
+    session: AsyncSession, user: User, everyone: bool, since: datetime
+) -> list[tuple[uuid.UUID, datetime, str]]:
+    """Every job the user can see that changed at or after `since`, oldest change first. Pages
+    through them with an (updated_at, id) cursor, so a burst of changes is never cut short."""
+    changes: list[tuple[uuid.UUID, datetime, str]] = []
+    cursor: tuple[datetime, uuid.UUID] = (since, uuid.UUID(int=0))
+    while True:
+        at, last_id = cursor
+        rows = (
+            await session.scalars(
+                jobs.listing(user, everyone=everyone)
+                .where(or_(Job.updated_at > at, and_(Job.updated_at == at, Job.id > last_id)))
+                .order_by(Job.updated_at, Job.id)
+                .limit(EVENTS_PAGE)
+            )
+        ).all()
+        changes += [(j.id, j.updated_at, job_out(j).model_dump_json()) for j in rows]
+        if len(rows) < EVENTS_PAGE:
+            return changes
+        cursor = (rows[-1].updated_at, rows[-1].id)
 
 
 def _stream(

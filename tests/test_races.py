@@ -259,7 +259,7 @@ def test_many_workers_claim_each_job_exactly_once(database_url: str) -> None:
 
     queued, claimed, rows = asyncio.run(run())
     assert sorted(claimed) == sorted(queued)  # every job, each exactly once
-    assert rows == [(JobStatus.RUNNING.value, 1)] * 12
+    assert rows == [(JobStatus.RUNNING.value, 0)] * 12
 
 
 def test_concurrent_claims_respect_the_kind_limit(database_url: str) -> None:

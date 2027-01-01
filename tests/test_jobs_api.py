@@ -171,7 +171,7 @@ def test_the_server_runs_jobs_in_process(tmp_path: Path, database_url: str) -> N
                 break
             time.sleep(0.05)
         assert detail["status"] == "done" and detail["progress"] == 100
-        assert detail["result"] == {"ticks": 2} and detail["attempts"] == 1
+        assert detail["result"] == {"ticks": 2} and detail["attempts"] == 0
         assert [(t["key"], t["label"], t["status"]) for t in detail["tasks"]] == [
             ("t0", "Tick 0", "done"),
             ("t1", "Tick 1", "done"),
@@ -274,7 +274,7 @@ def test_event_streams(tmp_path: Path, database_url: str) -> None:
                 assert statuses[0] in ("queued", "running") and statuses[-1] == "done"
                 assert "running" in statuses
                 progress = [data["progress"] for data in seen]
-                assert progress == sorted(progress) and 0 < progress[-2] < 100
+                assert progress == sorted(progress) and any(0 < n < 100 for n in progress)
                 await asyncio.sleep(0.3)
                 assert bob_saw == []  # not bob's job
                 assert admin_saw and admin_saw[-1]["status"] == "done"

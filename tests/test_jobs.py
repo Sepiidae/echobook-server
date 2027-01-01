@@ -5,6 +5,7 @@ import asyncio
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -17,6 +18,7 @@ from echobook_server.jobs import (
     JobContext,
     JobFailed,
     LeaseLost,
+    Paused,
     Registry,
     TaskHandle,
     Worker,
@@ -109,7 +111,9 @@ class Kit:
     async def expire_lease(self, job_id: uuid.UUID) -> None:
         async with self.maker() as session:
             await session.execute(
-                update(Job).where(Job.id == job_id).values(lease_expires_at=utcnow())
+                update(Job)
+                .where(Job.id == job_id)
+                .values(lease_expires_at=utcnow() - timedelta(minutes=1))
             )
             await session.commit()
 
@@ -147,7 +151,8 @@ def test_lifecycle_progress_and_tasks(database_url: str) -> None:
         job = await k.job(job_id)
         assert job.status == JobStatus.DONE
         assert job.progress == 100 and job.result == {"steps": 4} and job.message == "all done"
-        assert job.attempts == 1 and job.worker_id is None and job.lease_expires_at is None
+        assert job.attempts == 0 and job.worker_id is None and job.lease_expires_at is None
+        assert job.lease_id is None
         assert job.started_at is not None and job.finished_at is not None
         assert job.eta_at is None
         assert k.ran == ["t0", "t1", "t2", "t3"]
@@ -211,7 +216,7 @@ def test_resume_after_crash_through_lease_expiry(database_url: str) -> None:
         k.ran.clear()
         assert await rescuer.run_once()
         job = await k.job(job_id)
-        assert job.status == JobStatus.DONE and job.attempts == 2
+        assert job.status == JobStatus.DONE and job.attempts == 1  # one run lost
         assert k.ran == ["t2", "t3"]  # t0 and t1 were finished before the crash
         assert [t.status for t in await k.tasks(job_id)] == ["done"] * 4
 
@@ -228,7 +233,7 @@ def test_a_worker_that_lost_its_lease_cannot_write(database_url: str) -> None:
         await k.expire_lease(job_id)
         fast = k.worker(worker_id="fast")
         taken = await fast.claim()
-        assert taken is not None and taken.id == job_id and taken.attempts == 2
+        assert taken is not None and taken.id == job_id and taken.attempts == 1
         with pytest.raises(LeaseLost):
             await stale.progress(99, "stale")
         with pytest.raises(LeaseLost):
@@ -236,7 +241,7 @@ def test_a_worker_that_lost_its_lease_cannot_write(database_url: str) -> None:
         job = await k.job(job_id)
         assert job.progress == 0 and job.message == "" and job.worker_id == "fast"
         # Finishing from the stale worker changes nothing either.
-        await slow._finish(job_id, status=JobStatus.FAILED)
+        await slow._finish(stale, JobStatus.FAILED)
         assert (await k.job(job_id)).status == JobStatus.RUNNING
 
     run(database_url, test)
@@ -373,7 +378,7 @@ def test_retry_resumes_after_the_last_finished_task(database_url: str) -> None:
             await k.control(jobs.retry, job_id)  # only failed or cancelled jobs
         assert await k.worker().run_once()
         job = await k.job(job_id)
-        assert job.status == JobStatus.DONE and job.attempts == 1
+        assert job.status == JobStatus.DONE and job.attempts == 0
         assert k.ran == ["t0", "t1:failed", "t1", "t2"]
 
     run(database_url, test)
@@ -512,3 +517,221 @@ def test_registry_rejects_duplicates() -> None:
         registry.register("y", handler, concurrency=0)
     with pytest.raises(ValueError, match="slot"):
         Worker(None, registry, slots=0)  # type: ignore[arg-type]
+
+
+# -- regressions from review ------------------------------------------------------------------
+
+
+def test_a_stale_run_cannot_write_after_its_own_worker_reclaims_the_job(database_url: str) -> None:
+    async def test(k: Kit) -> None:
+        job_id = await k.enqueue(1)
+        worker = k.worker()
+        first = await worker.claim()
+        assert first is not None
+        stale = JobContext(k.maker, first, worker.id)
+        await k.expire_lease(job_id)  # the database stalled past the lease
+        second = await worker.claim()  # same worker, second slot
+        assert second is not None and second.id == job_id
+        assert second.lease_id != first.lease_id
+        fresh = JobContext(k.maker, second, worker.id)
+        with pytest.raises(LeaseLost):
+            await stale.progress(42, "stale run writing")
+        with pytest.raises(LeaseLost):
+            await stale.checkpoint()
+        await worker._finish(stale, JobStatus.DONE, progress=100)
+        job = await k.job(job_id)
+        assert job.status == JobStatus.RUNNING and job.progress == 0
+        await fresh.progress(10, "the live run")
+        assert (await k.job(job_id)).progress == 10
+
+    run(database_url, test)
+
+
+def test_kind_limit_holds_while_an_expired_run_is_still_running(database_url: str) -> None:
+    async def test(k: Kit) -> None:
+        async def nothing(ctx: JobContext) -> None:
+            pass
+
+        k.registry.register("one", nothing, concurrency=1)
+        a = k.worker(worker_id="a", lease_seconds=0.15)
+        first = await k.enqueue(kind="one")
+        second = await k.enqueue(kind="one")
+        claimed = await a.claim()
+        assert claimed is not None and claimed.id == first
+        ctx = JobContext(k.maker, claimed, a.id)
+        await k.expire_lease(first)
+        # The heartbeat never renews a lease that has run out: the run is lost.
+        await asyncio.wait_for(a._heartbeat(ctx), 5)
+        assert ctx.lost
+        assert (await k.job(first)).lease_expires_at < utcnow()  # type: ignore[operator]
+        async with k.maker() as session:
+            await session.execute(update(Job).where(Job.id == second).values(priority=5))
+            await session.commit()
+        b = k.worker(worker_id="b")
+        taken = await b.claim()
+        assert taken is not None and taken.id == second
+        assert await b.claim() is None
+        async with k.maker() as session:
+            running = (
+                await session.scalars(
+                    select(Job.id).where(Job.kind == "one", Job.status == JobStatus.RUNNING)
+                )
+            ).all()
+        assert running == [second]  # the expired run went back to the queue, not on running
+        assert (await k.job(first)).status == JobStatus.QUEUED
+
+    run(database_url, test)
+
+
+@pytest.mark.parametrize("action", ["cancel", "pause"])
+def test_shutdown_keeps_a_pending_cancel_or_pause(database_url: str, action: str) -> None:
+    async def test(k: Kit) -> None:
+        job_id = await k.enqueue(2)
+        k.gates["t0"] = asyncio.Event()
+        worker = k.worker()
+        worker.start()
+        await k.started.setdefault("t0", asyncio.Event()).wait()
+        await k.control(getattr(jobs, action), job_id)
+        await worker.stop()
+        job = await k.job(job_id)
+        expected = JobStatus.CANCELLED if action == "cancel" else JobStatus.PAUSED
+        assert job.status == expected and job.control is None and job.lease_id is None
+        assert (job.finished_at is not None) == (action == "cancel")
+        assert not await k.worker().run_once()
+
+    run(database_url, test)
+
+
+def test_pausing_and_resuming_does_not_use_up_attempts(database_url: str) -> None:
+    async def test(k: Kit) -> None:
+        async with k.maker() as session:
+            job = await jobs.enqueue(session, "steps", k.owner, {"n": 1}, max_attempts=2)
+            await session.commit()
+        worker = k.worker()
+        for _ in range(4):
+            claimed = await worker.claim()
+            assert claimed is not None
+            ctx = JobContext(k.maker, claimed, worker.id)
+            await k.control(jobs.pause, job.id)
+            with pytest.raises(Paused):
+                await ctx.checkpoint()
+            await worker._settle(ctx.job_id, ctx.lease_id)
+            assert (await k.job(job.id)).status == JobStatus.PAUSED
+            await k.control(jobs.resume, job.id)
+        assert (await k.job(job.id)).attempts == 0
+        # One lost run counts; it isn't the last straw.
+        assert await worker.claim() is not None
+        await k.expire_lease(job.id)
+        assert await k.worker().run_once()
+        done = await k.job(job.id)
+        assert done.status == JobStatus.DONE and done.attempts == 1
+
+    run(database_url, test)
+
+
+@pytest.mark.parametrize(("then", "expected"), [("resume", "queued"), ("cancel", "cancelled")])
+def test_a_request_right_after_a_pause_checkpoint_wins(
+    database_url: str, then: str, expected: str
+) -> None:
+    async def test(k: Kit) -> None:
+        job_id = await k.enqueue(1)
+        worker = k.worker()
+        claimed = await worker.claim()
+        assert claimed is not None
+        ctx = JobContext(k.maker, claimed, worker.id)
+        await k.control(jobs.pause, job_id)
+        with pytest.raises(Paused):
+            await ctx.checkpoint()
+        # The user changes their mind before the worker records the pause.
+        job = await k.control(getattr(jobs, then), job_id)
+        assert job.status == JobStatus.RUNNING
+        await worker._settle(ctx.job_id, ctx.lease_id)
+        job = await k.job(job_id)
+        assert job.status == expected and job.control is None and job.lease_id is None
+        if then == "resume":
+            assert await k.worker().run_once()
+            assert (await k.job(job_id)).status == JobStatus.DONE
+
+    run(database_url, test)
+
+
+def test_leases_follow_the_database_clock(
+    database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import echobook_server.jobs.context as context_module
+    import echobook_server.jobs.worker as worker_module
+
+    async def test(k: Kit) -> None:
+        job_id = await k.enqueue(1)
+        real_now = utcnow()
+        # This replica's clock is two hours behind; the next one's is two hours ahead.
+        monkeypatch.setattr(worker_module, "utcnow", lambda: real_now - timedelta(hours=2))
+        monkeypatch.setattr(context_module, "utcnow", lambda: real_now - timedelta(hours=2))
+        claimed = await k.worker(lease_seconds=30).claim()
+        assert claimed is not None and claimed.lease_expires_at is not None
+        assert abs((claimed.lease_expires_at - real_now).total_seconds() - 30) < 10
+        ctx = JobContext(k.maker, claimed, claimed.worker_id or "")
+        await ctx.progress(5)  # the lease is good by the database's clock
+        monkeypatch.setattr(worker_module, "utcnow", lambda: real_now + timedelta(hours=2))
+        assert await k.worker().claim() is None  # not expired, whatever this clock says
+        assert (await k.job(job_id)).lease_id == claimed.lease_id
+
+    run(database_url, test)
+
+
+def test_stopping_before_a_claimed_run_starts_gives_the_job_back(database_url: str) -> None:
+    async def test(k: Kit) -> None:
+        job_id = await k.enqueue(1)
+        worker = k.worker()
+        worker._wake = asyncio.Event()
+        job = await worker.claim()
+        assert job is not None
+        # What the loop does after a claim; stop() comes before the task ever runs.
+        worker._unstarted[job.id] = job.lease_id
+        task = asyncio.create_task(worker.run_job(job))
+        worker._running.add(task)
+        await worker.stop()
+        assert task.cancelled()
+        job = await k.job(job_id)
+        assert job.status == JobStatus.QUEUED and job.lease_id is None and job.attempts == 0
+        assert await k.worker().run_once()
+
+    run(database_url, test)
+
+
+def test_owners_cannot_raise_a_priority(database_url: str) -> None:
+    async def test(k: Kit) -> None:
+        job_id = await k.enqueue(1)
+        async with k.maker() as session:
+            admin = await session.get(User, k.admin.id)
+            assert admin is not None
+            await jobs.reorder(session, admin, job_id, -50)
+            await session.commit()
+        with pytest.raises(auth.InvalidInput):
+            await k.control(jobs.reorder, job_id, -10)  # undoing the admin's demotion
+        assert (await k.job(job_id)).priority == -50
+        assert (await k.control(jobs.reorder, job_id, -60)).priority == -60
+
+    run(database_url, test)
+
+
+def test_event_streams_page_through_every_change(
+    database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from echobook_server.api import jobs as jobs_api
+
+    monkeypatch.setattr(jobs_api, "EVENTS_PAGE", 2)
+
+    async def test(k: Kit) -> None:
+        ids = {await k.enqueue(1) for _ in range(5)}
+        at = utcnow().replace(microsecond=0)
+        async with k.maker() as session:
+            await session.execute(update(Job).values(updated_at=at))  # all in the same instant
+            await session.commit()
+        async with k.maker() as session:
+            owner = await session.get(User, k.owner.id)
+            assert owner is not None
+            changes = await jobs_api._changed_since(session, owner, False, at)
+        assert [job_id for job_id, _, _ in changes] == sorted(ids)
+
+    run(database_url, test)
