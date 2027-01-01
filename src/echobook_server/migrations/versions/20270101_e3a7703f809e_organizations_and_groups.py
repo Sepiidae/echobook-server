@@ -51,7 +51,7 @@ def upgrade() -> None:
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_org_member")),
-        sa.UniqueConstraint("org_id", "user_id", name=op.f("uq_org_member_org_id")),
+        sa.UniqueConstraint("org_id", "user_id", name=op.f("uq_org_member_org_id_user_id")),
     )
     with op.batch_alter_table("org_member", schema=None) as batch_op:
         batch_op.create_index(batch_op.f("ix_org_member_user_id"), ["user_id"], unique=False)
@@ -70,7 +70,7 @@ def upgrade() -> None:
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_user_group")),
-        sa.UniqueConstraint("org_id", "name", name=op.f("uq_user_group_org_id")),
+        sa.UniqueConstraint("org_id", "name", name=op.f("uq_user_group_org_id_name")),
     )
     op.create_table(
         "group_member",
@@ -90,7 +90,7 @@ def upgrade() -> None:
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_group_member")),
-        sa.UniqueConstraint("group_id", "user_id", name=op.f("uq_group_member_group_id")),
+        sa.UniqueConstraint("group_id", "user_id", name=op.f("uq_group_member_group_id_user_id")),
     )
     with op.batch_alter_table("group_member", schema=None) as batch_op:
         batch_op.create_index(batch_op.f("ix_group_member_user_id"), ["user_id"], unique=False)
