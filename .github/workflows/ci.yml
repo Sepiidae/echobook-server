@@ -36,6 +36,11 @@ jobs:
       - run: uv run pytest -q
       - name: Release announcement renders
         run: python3 packaging/wordpress/announce.py v0.0.0 --product "EchoBook Server" --slug "echobook-server" --blurb test --dry-run > /dev/null
+      - name: Migrations match the models
+        run: |
+          export ECHOBOOK_DATA_DIR=$(mktemp -d)
+          uv run echobook migrate
+          uv run alembic check
       - name: OpenAPI contract is up to date
         run: |
           uv run echobook openapi > /tmp/v1.json

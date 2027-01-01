@@ -2,6 +2,7 @@
 
 from .org import Group, GroupMember, Organization, OrgMember, OrgRole
 from .server import ServerSetting
+from .storage import StorageGrant, StorageKind, StorageLocation
 from .user import Credential, CredentialKind, RefreshToken, User
 
 __all__ = [
@@ -14,5 +15,8 @@ __all__ = [
     "Organization",
     "RefreshToken",
     "ServerSetting",
+    "StorageGrant",
+    "StorageKind",
+    "StorageLocation",
     "User",
 ]

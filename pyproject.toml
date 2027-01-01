@@ -19,6 +19,7 @@ dependencies = [
     "pyotp>=2.9",
     "pyjwt[crypto]>=2.10",
     "cryptography>=43",
+    "opendal>=0.45",
 ]
 
 [project.scripts]
@@ -54,3 +55,5 @@ testpaths = ["tests"]
 [tool.ruff.lint.per-file-ignores]
 # WordPress post templates: long HTML lines are clearer unwrapped.
 "packaging/wordpress/*.py" = ["E501"]
+# Alembic writes long lines (constraint SQL); migrations are generated, then reviewed.
+"src/echobook_server/migrations/versions/*.py" = ["E501"]

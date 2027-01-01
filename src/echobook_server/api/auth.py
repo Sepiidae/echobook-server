@@ -1,9 +1,10 @@
 """/api/v1/setup and /api/v1/auth: first-run setup, sign-in, token refresh, sign-out."""
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Request, status
 
+from ..config import Settings
 from ..security.tokens import InvalidToken
-from ..services import auth
+from ..services import auth, storage
 from .deps import Box, Issuer, Session, http_error, unauthorized, user_out
 from .schemas import (
     LoginRequest,
@@ -32,14 +33,17 @@ async def setup_status(session: Session) -> SetupStatus:
 
 
 @router.post("/setup", status_code=status.HTTP_201_CREATED)
-async def setup(body: NewUser, session: Session) -> UserOut:
-    """Create the first administrator. Works once, only on a server with no users."""
+async def setup(body: NewUser, session: Session, box: Box, request: Request) -> UserOut:
+    """Create the first administrator. Works once, only on a server with no users. It also adds
+    a "Server library" location in the data directory and gives the administrator space on it."""
     try:
         user = await auth.create_first_admin(session, body.username, body.password, body.email)
     except auth.AuthError as exc:
         await session.rollback()
         raise http_error(exc) from None
     user.display_name = body.display_name.strip()
+    settings: Settings = request.app.state.settings
+    await storage.add_default_library(session, box, settings.data_dir / "library", user)
     await session.commit()
     return await user_out(session, user)
 

@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -159,3 +159,55 @@ class GroupMemberOut(BaseModel):
     user_id: uuid.UUID
     username: str
     display_name: str
+
+
+class StorageOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    kind: str
+    config: dict[str, Any] | None  # for administrators only; never includes credentials
+    scope: Literal["server", "user", "org"]
+    quota_bytes: int | None
+    used_bytes: int
+    healthy: bool
+    last_checked_at: datetime | None
+    last_error: str | None  # for administrators only
+
+
+class NewStorage(BaseModel):
+    name: str = Field(max_length=128)
+    kind: Literal["fs"]
+    config: dict[str, Any]
+    quota_bytes: int | None = Field(default=None, ge=0)
+
+
+class StoragePatch(BaseModel):
+    name: str | None = Field(default=None, max_length=128)
+    quota_bytes: int | None = Field(default=None, ge=0)
+    clear_quota: bool = False  # set to remove the location's quota
+
+
+class GrantOut(BaseModel):
+    id: uuid.UUID
+    user_id: uuid.UUID | None
+    group_id: uuid.UUID | None
+    org_id: uuid.UUID | None
+    quota_bytes: int | None
+    used_bytes: int
+    created_at: datetime
+
+
+class NewGrant(BaseModel):
+    """Exactly one of user_id, group_id and org_id."""
+
+    user_id: uuid.UUID | None = None
+    group_id: uuid.UUID | None = None
+    org_id: uuid.UUID | None = None
+    quota_bytes: int | None = Field(default=None, ge=0)
+
+
+class GrantPatch(BaseModel):
+    """Omitted fields stay as they are."""
+
+    quota_bytes: int | None = Field(default=None, ge=0)
+    clear_quota: bool = False  # set to remove the grant's quota (the location's still applies)
