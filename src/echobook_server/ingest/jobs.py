@@ -35,7 +35,7 @@ from ..jobs import (
 from ..library import covers
 from ..library.metadata import BookMetadata, from_extracted, scrub
 from ..metadata import AUDIO_FORMATS, Confidence, Extracted, Format, extract, text
-from ..metadata.detect import detect
+from ..metadata.detect import describe, detect, looks_like_damaged_zip
 from ..metadata.model import MEDIA_TYPES
 from ..models import (
     ACTIVE,
@@ -211,6 +211,16 @@ def _detect_path(path: Path) -> Format:
         return detect(fh)
 
 
+def _damaged_zip(path: Path) -> bool:
+    with path.open("rb") as fh:
+        return looks_like_damaged_zip(fh)
+
+
+def _describe_path(path: Path) -> str | None:
+    with path.open("rb") as fh:
+        return describe(fh)
+
+
 async def _unpack(ctx: JobContext, env: Env, item: IngestItem) -> dict[str, Any]:
     """A single file that is a zip but not a book format (a zip of MP3s) becomes its files."""
     files = await _files(env, item.id)
@@ -307,6 +317,19 @@ async def _scan(ctx: JobContext, env: Env, item: IngestItem, task: TaskHandle) -
     if not any(role == "book" for _, role, _ in results.values()):
         if multi:
             raise JobFailed("none of these files is a book or audiobook format EchoBook accepts")
+        path = staging.file_path(env.staging_root, item.staging_path, files[0].position)
+        if await asyncio.to_thread(_damaged_zip, path):
+            raise JobFailed(
+                "this file starts like an EPUB or comic (a zip) but it's damaged or incomplete, "
+                "often a download or copy that stopped part way: get a fresh copy and upload it "
+                "again"
+            )
+        what = await asyncio.to_thread(_describe_path, path)
+        if what is not None:
+            raise JobFailed(
+                f"this file is {what}, which isn't a format this server accepts (it was checked "
+                "by its content, not its name)"
+            )
         raise JobFailed(
             "this file isn't a format EchoBook accepts (it was checked by its content, not its "
             "name)"
