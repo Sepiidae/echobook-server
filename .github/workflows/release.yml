@@ -98,7 +98,7 @@ jobs:
       - name: Package (.tar.gz)
         if: runner.os == 'macOS'
         run: mkdir -p out && tar -C dist -czf out/echobook-server-$VERSION-macos-arm64.tar.gz echobook
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: echobook-server-${{ matrix.name }}
           path: out/*
