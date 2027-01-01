@@ -69,3 +69,6 @@ Never put secrets, tokens, personal data or anyone's library contents in issues,
   first.** A tag publishes Docker images, the MSI, deb and rpm packages, and the update feed that
   installed servers upgrade from.
 - Never change the MSI `UpgradeCode` in `packaging/windows/`.
+- Build tools must be free to use too: no tool that needs a fee, a paid tier or a fee EULA. WiX is
+  pinned to 5.0.2 because later versions require accepting the Open Source Maintenance Fee EULA.
+  Don't upgrade it or pass `-acceptEula`.
