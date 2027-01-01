@@ -29,6 +29,7 @@ Never put secrets, tokens, personal data or anyone's library contents in issues,
   `ECHOBOOK_DATA_DIR=$(mktemp -d) uv run alembic revision --autogenerate -m "<what>"`, read and fix
   the generated file, and run the tests on all three databases: set `ECHOBOOK_TEST_DATABASE_URL`
   to `postgresql+asyncpg://...` or `mysql+aiomysql://...` (see the `databases` job in CI).
+  CI runs `alembic check`: the models and migrations must match.
   In `downgrade()`, drop tables without dropping their indexes first: MariaDB refuses to drop an
   index that a foreign key uses. `user` is reserved in PostgreSQL, so the table is `user_account`.
 

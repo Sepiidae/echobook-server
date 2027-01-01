@@ -12,6 +12,7 @@ from . import __version__, migrate
 from .api import auth as auth_api
 from .api import me as me_api
 from .api import orgs as orgs_api
+from .api import storage as storage_api
 from .api import users as users_api
 from .config import Settings
 from .db import make_engine, make_sessionmaker
@@ -104,6 +105,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             min_client=MinClient(web="0.1.0", desktop="0.1.0", mobile="0.1.0"),
         )
 
-    for router in (auth_api.router, me_api.router, users_api.router, orgs_api.router):
+    for router in (
+        auth_api.router,
+        me_api.router,
+        users_api.router,
+        orgs_api.router,
+        storage_api.router,
+    ):
         app.include_router(router)
     return app

@@ -1,14 +1,14 @@
 """/api/v1/orgs: organizations, their members and groups."""
 
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from collections.abc import Awaitable, Callable
 
 from fastapi import APIRouter, HTTPException, status
 
 from ..models import Group, OrgRole
-from ..services import auth, orgs
-from .deps import AdminUser, CurrentUser, Session, http_error
+from ..services import orgs
+from .deps import AdminUser, CurrentUser, Session
+from .errors import service_errors
 from .schemas import (
     GroupIn,
     GroupMemberOut,
@@ -24,22 +24,6 @@ from .schemas import (
 router = APIRouter(prefix="/api/v1/orgs", tags=["organizations"])
 
 
-@asynccontextmanager
-async def _errors(session: Session) -> AsyncIterator[None]:
-    """Turn service errors into HTTP errors, undoing the request's changes."""
-    try:
-        yield
-    except orgs.NotFound:
-        await session.rollback()
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "not found") from None
-    except orgs.Forbidden as exc:
-        await session.rollback()
-        raise HTTPException(status.HTTP_403_FORBIDDEN, str(exc)) from None
-    except auth.AuthError as exc:
-        await session.rollback()
-        raise http_error(exc) from None
-
-
 def _org_out(acc: orgs.Access) -> OrgOut:
     org = acc.org
     return OrgOut(
@@ -53,7 +37,7 @@ def _org_out(acc: orgs.Access) -> OrgOut:
 
 
 async def _access(session: Session, user: CurrentUser, org_id: uuid.UUID) -> orgs.Access:
-    async with _errors(session):
+    async with service_errors(session):
         return await orgs.access(session, user, org_id)
 
 
@@ -69,7 +53,7 @@ async def list_orgs(user: CurrentUser, session: Session) -> list[OrgOut]:
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_org(body: NewOrg, admin: AdminUser, session: Session) -> OrgOut:
     """Create an organization (administrators only). You become its owner."""
-    async with _errors(session):
+    async with service_errors(session):
         org = await orgs.create_org(session, body.name, body.slug, admin)
     await session.commit()
     return _org_out(orgs.Access(org, OrgRole.OWNER, True))
@@ -86,7 +70,7 @@ async def update_org(
 ) -> OrgOut:
     """Rename (organization admins) or require two-factor sign-in for members (owners)."""
     acc = await _access(session, user, org_id)
-    async with _errors(session):
+    async with service_errors(session):
         if body.name is not None:
             orgs.require(acc, OrgRole.ADMIN)
             acc.org.name = orgs.normalise_name(body.name)
@@ -101,7 +85,7 @@ async def update_org(
 async def delete_org(org_id: uuid.UUID, user: CurrentUser, session: Session) -> None:
     """Delete an organization, its memberships and groups (owners)."""
     acc = await _access(session, user, org_id)
-    async with _errors(session):
+    async with service_errors(session):
         orgs.require(acc, OrgRole.OWNER)
     await session.delete(acc.org)
     await session.commit()
@@ -125,7 +109,7 @@ async def add_member(
 ) -> MemberOut:
     """Add a user by username (organization admins; only owners can add owners)."""
     acc = await _access(session, user, org_id)
-    async with _errors(session):
+    async with service_errors(session):
         member, role = await orgs.add_member(session, acc, body.username, OrgRole(body.role))
     await session.commit()
     return MemberOut(
@@ -138,7 +122,7 @@ async def change_role(
     org_id: uuid.UUID, user_id: uuid.UUID, body: RoleChange, user: CurrentUser, session: Session
 ) -> MemberOut:
     acc = await _access(session, user, org_id)
-    async with _errors(session):
+    async with service_errors(session):
         member = await orgs.set_role(session, acc, user_id, OrgRole(body.role))
     await session.commit()
     target = next(u for u, _ in await orgs.members(session, org_id) if u.id == member.user_id)
@@ -156,7 +140,7 @@ async def remove_member(
 ) -> None:
     """Remove a member, or leave the organization (your own user id)."""
     acc = await _access(session, user, org_id)
-    async with _errors(session):
+    async with service_errors(session):
         await orgs.remove_member(session, acc, user_id, user)
     await session.commit()
 
@@ -178,7 +162,7 @@ async def create_group(
     org_id: uuid.UUID, body: GroupIn, user: CurrentUser, session: Session
 ) -> GroupOut:
     acc = await _access(session, user, org_id)
-    async with _errors(session):
+    async with service_errors(session):
         group = await orgs.create_group(session, acc, body.name)
     await session.commit()
     return GroupOut(id=group.id, name=group.name, member_count=0)
@@ -192,7 +176,7 @@ async def _group_action(
     action: Callable[[orgs.Access, Group], Awaitable[None]],
 ) -> None:
     acc = await _access(session, user, org_id)
-    async with _errors(session):
+    async with service_errors(session):
         group = await orgs.get_group(session, org_id, group_id)
         await action(acc, group)
     await session.commit()
@@ -228,7 +212,7 @@ async def list_group_members(
     org_id: uuid.UUID, group_id: uuid.UUID, user: CurrentUser, session: Session
 ) -> list[GroupMemberOut]:
     await _access(session, user, org_id)
-    async with _errors(session):
+    async with service_errors(session):
         await orgs.get_group(session, org_id, group_id)
     return [
         GroupMemberOut(user_id=u.id, username=u.username, display_name=u.display_name)

@@ -78,7 +78,7 @@ jobs:
       - run: uv sync --locked --no-dev
       - name: Freeze (PyInstaller)
         shell: bash
-        run: uv run --with pyinstaller pyinstaller --noconfirm --name echobook --collect-submodules echobook_server --add-data src/echobook_server/migrations:echobook_server/migrations --collect-submodules sqlalchemy.dialects --hidden-import aiosqlite --hidden-import asyncpg --hidden-import aiomysql packaging/entry.py
+        run: uv run --with pyinstaller pyinstaller --noconfirm --name echobook --collect-submodules echobook_server --add-data src/echobook_server/migrations:echobook_server/migrations --collect-submodules sqlalchemy.dialects --hidden-import aiosqlite --hidden-import asyncpg --hidden-import aiomysql --collect-all opendal packaging/entry.py
       - name: Package (.deb, .rpm)
         if: runner.os == 'Linux'
         run: |
