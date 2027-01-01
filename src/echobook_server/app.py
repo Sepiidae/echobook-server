@@ -51,7 +51,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         url = settings.resolved_database_url()
         if url.startswith("sqlite"):
             settings.data_dir.mkdir(parents=True, exist_ok=True)
-        engine = make_engine(url)
+        engine = make_engine(url, settings.sqlite_journal_mode)
         if settings.auto_migrate:
             await migrate.upgrade(engine)
         secret = settings.secret_key.get_secret_value() if settings.secret_key else None

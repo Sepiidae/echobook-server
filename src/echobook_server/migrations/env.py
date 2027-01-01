@@ -23,7 +23,9 @@ def _configure(connection: Connection) -> None:
 
 
 async def _run_async(url: str) -> None:
-    engine = make_engine(url)
+    from echobook_server.config import Settings
+
+    engine = make_engine(url, Settings().sqlite_journal_mode)
     async with engine.connect() as connection:
         await connection.run_sync(_configure)
         await connection.commit()
