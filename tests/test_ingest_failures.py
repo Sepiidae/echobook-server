@@ -225,6 +225,8 @@ def test_a_zip_unpacks_no_further_than_the_space_left(world: World) -> None:
     item = world.upload([("a.zip", buffer.getvalue())])
     failed = world.wait(item, "failed")
     assert "space left" in failed["error"]
+    # The item is marked failed before the job releases its staging: wait for the job to end.
+    assert world.wait_job(failed["job_id"])["status"] == "failed"
     assert not _staged(world, item).exists()  # removed at once, not at the next cleanup
     # A failure for good counts nothing against the quota, and can't be retried.
     assert world.start([("b.epub", b"x" * 40_000)]).status_code == 201
@@ -418,3 +420,18 @@ def test_a_refused_file_says_what_it_is(world: World) -> None:
     assert "this file is a PDF, which isn't a format" in world.wait(pdf, "failed")["error"]
     unknown = world.upload([("book.epub", b"<html></html>")])
     assert "isn't a format EchoBook accepts" in world.wait(unknown, "failed")["error"]
+
+
+def test_an_empty_chunk_is_refused_while_bytes_are_left(world: World) -> None:
+    """A client that sends no bytes would otherwise get the same offset back and loop forever."""
+    data = b.epub3()
+    item = world.start([("book.epub", data)]).json()["id"]
+    empty = world.chunk(item, 0, 0, b"")
+    assert empty.status_code == 400
+    assert f"{len(data)} bytes to send" in empty.json()["detail"]
+    assert world.item(item)["files"][0]["received"] == 0
+    assert world.chunk(item, 0, 5, b"").status_code == 409  # the wrong offset still says where
+    assert world.chunk(item, 0, 0, data).json()["received"] == len(data)
+    # Once the file is whole, an empty chunk changes nothing and is harmless.
+    done = world.chunk(item, 0, len(data), b"")
+    assert done.status_code == 200 and done.json()["received"] == len(data)

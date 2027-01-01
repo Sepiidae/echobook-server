@@ -19,6 +19,9 @@ async def service_errors(session: AsyncSession) -> AsyncIterator[None]:
     except ingest.NoRoom as exc:
         await session.rollback()
         raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, str(exc)) from None
+    except ingest.EmptyChunk as exc:
+        await session.rollback()
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from None
     except ingest.OffsetMismatch as exc:
         await session.rollback()
         raise HTTPException(

@@ -58,6 +58,11 @@ class OffsetMismatch(Exception):
         self.received = received
 
 
+class EmptyChunk(Exception):
+    """A chunk with no bytes for a file that still has bytes to receive: it can't move the upload
+    on, so a client that sends it in a loop would never finish."""
+
+
 def _rowcount(result: object) -> int:
     assert isinstance(result, CursorResult)
     return result.rowcount
@@ -241,6 +246,20 @@ async def write_chunk(
     if _rowcount(touched) != 1:
         await session.refresh(item)
         raise Conflict(f"the upload is {item.status}")
+    if not data:
+        row = await session.scalar(
+            select(IngestFile).where(IngestFile.item_id == item_id, IngestFile.position == position)
+        )
+        if row is None:
+            raise NotFound()
+        if row.received != offset:
+            raise OffsetMismatch(row.received)
+        if row.received < row.size:
+            raise EmptyChunk(
+                f"the chunk is empty but the file still has {row.size - row.received} bytes to "
+                f"send: send the next bytes from offset {row.received}"
+            )
+        return row
     end = offset + len(data)
     moved = await session.execute(
         update(IngestFile)

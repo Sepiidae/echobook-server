@@ -7,7 +7,8 @@ Uploading is resumable and chunked, simple enough for any HTTP client:
    chunk accepted.
 2. `PUT /api/v1/ingest/{id}/files/{position}?offset=<received>` with the next bytes as the raw
    body (`application/octet-stream`), up to `chunk_bytes` at a time. The answer says how much
-   has arrived. A chunk at the wrong offset gets 409 with the right one in `Upload-Offset`.
+   has arrived. A chunk at the wrong offset gets 409 with the right one in `Upload-Offset`; an
+   empty chunk for a file with bytes still to send gets 400.
 3. To resume after a break, `GET /api/v1/ingest/{id}` and carry on from each file's `received`.
 4. `POST /api/v1/ingest/{id}/complete`. The identify job reads the book (follow `job_id` on
    /api/v1/jobs) and the item moves to `needs_review`.
