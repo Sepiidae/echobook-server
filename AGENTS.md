@@ -58,8 +58,12 @@ Never put secrets, tokens, personal data or anyone's library contents in issues,
   things (refresh tokens, codes) are claimed with a conditional `UPDATE ... WHERE used_at IS NULL`
   and a rowcount check, never read-then-write. Invariants such as "at least one admin" lock the
   rows (`with_for_update`) and re-check after the change. Add a test to `tests/test_races.py`.
-- Use only dependencies under permissive licences (MIT, BSD, Apache-2.0, ISC, PSF). No GPL or AGPL
-  (which rules out PyMuPDF). Use pypdf.
+- Use only dependencies under permissive licences (MIT, BSD, Apache-2.0, ISC, PSF). MPL-2.0 is
+  also accepted for dependencies used unmodified (certifi, via httpx), decided by the maintainer on
+  2027-01-01. No GPL, LGPL or AGPL libraries (which rules out PyMuPDF). Use pypdf.
+- External programs are different: ffmpeg/ffprobe (audiobook generation) and bsdtar (CBR/CB7) are
+  installed alongside the server and run as separate processes, never linked or bundled into the
+  PyInstaller build. The Docker image installs both; the deb/rpm recommend them.
 
 ## Git, CI and releases
 
