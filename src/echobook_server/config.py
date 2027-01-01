@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     # DLNA/UPnP sharing is off unless the admin turns it on for this server AND the repo owner
     # turns it on for each repo (repo.dlna_enabled, also false by default). Both are required.
     dlna_enabled: bool = False
+    # ffmpeg and ffprobe make audiobooks (text to speech). They are external programs found on
+    # PATH unless these name them; EchoBook doesn't bundle them.
+    ffmpeg_path: str = ""
+    ffprobe_path: str = ""
 
     def resolved_database_url(self) -> str:
         if self.database_url:
