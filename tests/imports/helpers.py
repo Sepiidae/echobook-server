@@ -2,7 +2,7 @@
 
 import asyncio
 import json
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Callable, Coroutine
 from pathlib import Path
 from typing import Any
 
@@ -33,8 +33,8 @@ async def collect[T](items: AsyncIterator[T]) -> list[T]:
     return [item async for item in items]
 
 
-def run[T](make: Callable[[], Awaitable[T]]) -> T:
-    return asyncio.run(make())  # type: ignore[arg-type]
+def run[T](make: Callable[[], Coroutine[Any, Any, T]]) -> T:
+    return asyncio.run(make())
 
 
 class Sink:
