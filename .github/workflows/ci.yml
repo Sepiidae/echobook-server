@@ -24,7 +24,7 @@ jobs:
       matrix:
         python: ["3.12", "3.13"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: ${{ matrix.python }}
@@ -64,7 +64,7 @@ jobs:
         ports: ["3306:3306"]
         options: --health-cmd "healthcheck.sh --connect" --health-interval 5s --health-retries 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
@@ -86,7 +86,7 @@ jobs:
     name: MSI package builds
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build the MSI from a stand-in frozen build
         shell: bash
         run: |
@@ -117,7 +117,7 @@ jobs:
     name: Dependency audit
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v6
       - run: uv export --locked --no-dev --no-hashes --no-emit-project > requirements.txt
       # GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940): Pillow's ImageMath can crash on INT32_MIN / -1.
@@ -133,7 +133,7 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:
