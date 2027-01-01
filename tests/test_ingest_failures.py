@@ -236,7 +236,9 @@ def test_a_zip_unpacks_no_further_than_the_space_left(world: World) -> None:
 
 def test_identify_failures_remove_staging_at_once(world: World) -> None:
     item = world.upload([("book.epub", b"not a book at all")])
-    world.wait(item, "failed")
+    failed = world.wait(item, "failed")
+    # The item turns "failed" just before the job removes its staging: wait for the job.
+    world.wait_job(failed["job_id"])
     assert not _staged(world, item).exists()
 
 
@@ -357,6 +359,7 @@ def test_deleting_a_book_while_files_join_it_leaves_nothing(
     world.approve(item, book_id=book)
     failed = world.wait(item, "failed")
     assert "deleted" in failed["error"]
+    world.wait_job(failed["job_id"])
     assert world.files_on_disk() == set()
     assert world.used() == (0, 0)
 
