@@ -1,0 +1,8 @@
+[
+  {"id": 7, "name": "Ursula K. Le Guin", "hasCoverImage": true, "coverImageLocked": false,
+   "aliases": [], "description": "American author.", "asin": "B000APEQ1M", "aniListId": 0,
+   "malId": 0, "hardcoverId": "ursula-k-le-guin", "webLinks": [], "roles": [3],
+   "seriesCount": 1, "chapterCount": 1},
+  {"id": 8, "name": "Ace Books", "hasCoverImage": false, "roles": [10], "seriesCount": 1,
+   "chapterCount": 1}
+]

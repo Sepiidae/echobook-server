@@ -1,0 +1,1 @@
+[{"id": 5, "name": "Favourites", "icon": "pi pi-star", "iconType": "PRIME_NG", "userId": 1, "publicShelf": false, "bookCount": 1}, {"id": 6, "name": "Club picks", "userId": 2, "publicShelf": true, "bookCount": 2}]

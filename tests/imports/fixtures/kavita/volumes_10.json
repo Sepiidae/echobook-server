@@ -1,0 +1,23 @@
+[
+  {"id": 100, "minNumber": 1, "maxNumber": 1, "name": "1", "number": 1, "pages": 300,
+   "pagesRead": 120, "lastModifiedUtc": "2026-05-01T10:00:00Z", "createdUtc": "2026-05-01T10:00:00Z",
+   "seriesId": 10,
+   "chapters": [
+     {"id": 1000, "range": "-100000", "number": "-100000", "minNumber": -100000,
+      "maxNumber": -100000, "sortOrder": -100000, "pages": 300, "isSpecial": false,
+      "title": "The Left Hand of Darkness",
+      "files": [{"id": 5, "filePath": "/books/Ursula K. Le Guin/The Left Hand of Darkness/The Left Hand of Darkness.epub",
+                 "pages": 300, "bytes": 412345, "format": 3, "created": "2026-05-01T10:00:00",
+                 "extension": ".epub", "koreaderHash": "abc"}],
+      "pagesRead": 120, "totalReads": 0, "lastReadingProgressUtc": "2026-12-01T20:00:00Z",
+      "volumeId": 100, "createdUtc": "2026-05-01T10:00:00Z", "lastModifiedUtc": "2026-06-01T10:00:00Z",
+      "releaseDate": "1969-03-01T00:00:00", "titleName": "The Left Hand of Darkness",
+      "summary": "A lone human ambassador is sent to Winter.", "ageRating": 0, "wordCount": 98000,
+      "volumeTitle": "", "webLinks": "", "isbn": "978-0-441-47812-5",
+      "writers": [{"id": 7, "name": "Ursula K. Le Guin"}],
+      "translators": [], "editors": [], "publishers": [{"id": 8, "name": "Ace Books"}],
+      "genres": [{"id": 1, "title": "Science Fiction"}],
+      "tags": [{"id": 2, "title": "Hainish Cycle"}, {"id": 3, "title": "Hainish Cycle"}],
+      "language": "en", "hasCoverImage": true, "hardcoverId": 0, "aniListId": 0, "malId": 0}
+   ]}
+]

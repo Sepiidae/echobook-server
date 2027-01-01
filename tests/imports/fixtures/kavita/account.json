@@ -1,0 +1,18 @@
+{
+  "id": 1,
+  "oidcId": null,
+  "username": "admin",
+  "email": "admin@example.invalid",
+  "roles": ["Admin", "Login", "Download", "Bookmark", "Change Password"],
+  "token": null,
+  "refreshToken": null,
+  "apiKey": "opds-key-must-not-leak",
+  "preferences": {"theme": {"id": 1, "name": "Dark"}},
+  "ageRestriction": {"ageRating": 0, "includeUnknowns": true},
+  "kavitaVersion": "0.9.2.0",
+  "identityProvider": 0,
+  "created": "2026-03-01T10:00:00",
+  "createdUtc": "2026-03-01T10:00:00Z",
+  "authKeys": [{"id": 1, "key": "auth-key-must-not-leak", "name": "Default"}],
+  "hasCoverImage": false
+}

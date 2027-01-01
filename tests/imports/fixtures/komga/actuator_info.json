@@ -1,0 +1,1 @@
+{"git": {"branch": "HEAD", "commit": {"id": "a1b2c3d", "time": "2026-11-30T10:12:01Z"}}, "build": {"artifact": "komga", "name": "komga", "time": "2026-11-30T10:20:44.123Z", "version": "1.30.3", "group": "org.gotson"}, "java": {"version": "21.0.5"}}

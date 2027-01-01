@@ -1,0 +1,29 @@
+{
+ "content": [
+  {
+   "id": "0AVRG8READ001",
+   "name": "Reading order",
+   "summary": "Read these in order.",
+   "ordered": true,
+   "bookIds": [
+    "0AVRG6B00K002",
+    "0AVRG6B00K001"
+   ],
+   "createdDate": "2026-05-01T10:00:00Z",
+   "lastModifiedDate": "2026-05-01T10:00:00Z",
+   "filtered": false
+  }
+ ],
+ "pageable": {
+  "pageNumber": 0,
+  "pageSize": 2
+ },
+ "last": true,
+ "totalElements": 1,
+ "totalPages": 2,
+ "size": 2,
+ "number": 0,
+ "first": true,
+ "numberOfElements": 1,
+ "empty": false
+}

@@ -1,0 +1,32 @@
+{"id": "li-1", "ino": "649644248522215260", "oldLibraryItemId": null, "libraryId": "lib-books", "folderId": "f1",
+ "path": "/audiobooks/Terry Goodkind/Sword of Truth/Vol 1 - 1994 - Wizards First Rule {Sam Tsoutsouvas}", "relPath": "Terry Goodkind/Sword of Truth/Vol 1 - 1994 - Wizards First Rule {Sam Tsoutsouvas}",
+ "isFile": false, "mtimeMs": 1650621074299, "ctimeMs": 1650621074299, "birthtimeMs": 0, "addedAt": 1767000000000, "updatedAt": 1767225600000,
+ "lastScan": 1767000000000, "scanVersion": "3.0.1", "isMissing": false, "isInvalid": false, "mediaType": "book",
+ "media": {
+   "id": "b-1", "libraryItemId": "li-1",
+   "metadata": {"title": "Wizards First Rule", "subtitle": null,
+     "authors": [{"id": "au-1", "name": "Terry Goodkind"}], "narrators": ["Sam Tsoutsouvas"],
+     "series": [{"id": "se-1", "name": "Sword of Truth", "sequence": "1"}],
+     "genres": ["Fantasy"], "publishedYear": "2008", "publishedDate": null, "publisher": "Brilliance Audio",
+     "description": "The masterpiece that started Terry Goodkind's New York Times bestselling epic Sword of Truth.",
+     "isbn": "9781423306993", "asin": "B002V0QK4C", "language": "English", "explicit": false, "abridged": false,
+     "titleIgnorePrefix": "Wizards First Rule", "authorName": "Terry Goodkind", "authorNameLF": "Goodkind, Terry",
+     "narratorName": "Sam Tsoutsouvas", "seriesName": "Sword of Truth #1", "descriptionPlain": "..."},
+   "coverPath": "/metadata/items/li-1/cover.jpg", "tags": ["Favourites"],
+   "audioFiles": [
+     {"index": 2, "ino": "649644248522215262", "metadata": {"filename": "Wizards First Rule 02.mp3", "ext": ".mp3", "path": "/audiobooks/x/Wizards First Rule 02.mp3", "relPath": "Wizards First Rule 02.mp3", "size": 122495566, "mtimeMs": 1632223180000}, "addedAt": 1650621073750, "updatedAt": 1651830828023, "trackNumFromMeta": 2, "duration": 18000.25, "bitRate": 64000, "codec": "mp3", "mimeType": "audio/mpeg", "exclude": false},
+     {"index": 1, "ino": "649644248522215261", "metadata": {"filename": "Wizards First Rule 01.mp3", "ext": ".mp3", "path": "/audiobooks/x/Wizards First Rule 01.mp3", "relPath": "Wizards First Rule 01.mp3", "size": 122495713, "mtimeMs": 1632223180000}, "addedAt": 1650621073750, "updatedAt": 1651830828023, "trackNumFromMeta": 1, "duration": 18000.25, "bitRate": 64000, "codec": "mp3", "mimeType": "audio/mpeg", "exclude": false},
+     {"index": 3, "ino": "649644248522215299", "metadata": {"filename": "sample.mp3", "ext": ".mp3", "size": 10}, "duration": 1, "mimeType": "audio/mpeg", "exclude": true}
+   ],
+   "chapters": [{"id": 0, "start": 0, "end": 18000.25, "title": "Part 1"}, {"id": 1, "start": 18000.25, "end": 36000.5, "title": "Part 2"}],
+   "ebookFile": {"ino": "649644248522215270", "metadata": {"filename": "Wizards First Rule.epub", "ext": ".epub", "size": 1048576}, "ebookFormat": "epub", "addedAt": 1650621073750, "updatedAt": 1650621073750},
+   "tracks": [{"index": 1, "startOffset": 0, "duration": 18000.25, "title": "Wizards First Rule 01.mp3", "contentUrl": "/api/items/li-1/file/649644248522215261", "mimeType": "audio/mpeg"}],
+   "numTracks": 2, "numAudioFiles": 3, "numChapters": 2, "duration": 36000.5, "size": 268990279, "ebookFormat": "epub"
+ },
+ "libraryFiles": [
+   {"ino": "649644248522215261", "metadata": {"filename": "Wizards First Rule 01.mp3", "size": 122495713}, "fileType": "audio"},
+   {"ino": "649644248522215270", "metadata": {"filename": "Wizards First Rule.epub", "size": 1048576}, "fileType": "ebook"},
+   {"ino": "649644248522215280", "metadata": {"filename": "Maps.pdf", "ext": ".pdf", "size": 2048}, "fileType": "ebook"},
+   {"ino": "649644248522215290", "metadata": {"filename": "cover.jpg", "size": 4096}, "fileType": "image"}
+ ],
+ "numFiles": 5, "size": 268990279}

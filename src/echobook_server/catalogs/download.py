@@ -7,7 +7,7 @@ media type only.
 """
 
 import hashlib
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
 
 from .http import CatalogHttp, declared_length
@@ -59,15 +59,21 @@ async def download(
     max_bytes: int,
     allowed_hosts: Iterable[str] | None = None,
     media_type_hint: str | None = None,
+    headers: Mapping[str, str] | None = None,
+    private_headers: Iterable[str] = (),
 ) -> Download:
     """Stream `url` into `write`, stopping with ResponseTooLarge past `max_bytes`.
 
     Part of the file may already have been written when an error is raised; the caller discards
     it. `media_type_hint` (from the catalog entry) chooses the extension when the server sends a
-    generic type such as `application/octet-stream`.
+    generic type such as `application/octet-stream`. `headers` (credentials, say) are added to the
+    request; see `CatalogHttp.stream` for `private_headers`.
     """
     async with http.stream(
-        url, allowed_hosts=allowed_hosts, headers={"Accept-Encoding": "identity"}
+        url,
+        allowed_hosts=allowed_hosts,
+        headers={**(headers or {}), "Accept-Encoding": "identity"},
+        private_headers=private_headers,
     ) as response:
         if response.status_code != 200:
             raise CatalogError(f"{response.url.host} answered {response.status_code}")

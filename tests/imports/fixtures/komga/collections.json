@@ -1,0 +1,28 @@
+{
+ "content": [
+  {
+   "id": "0AVRG7C011EC1",
+   "name": "Favourites",
+   "ordered": false,
+   "seriesIds": [
+    "0AVRG5SER1ES1",
+    "../x"
+   ],
+   "createdDate": "2026-05-01T10:00:00Z",
+   "lastModifiedDate": "2026-05-01T10:00:00Z",
+   "filtered": false
+  }
+ ],
+ "pageable": {
+  "pageNumber": 0,
+  "pageSize": 2
+ },
+ "last": true,
+ "totalElements": 1,
+ "totalPages": 2,
+ "size": 2,
+ "number": 0,
+ "first": true,
+ "numberOfElements": 1,
+ "empty": false
+}

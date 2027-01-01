@@ -1,0 +1,1 @@
+[{"id": 1, "username": "admin", "name": "Admin", "email": "admin@example.invalid", "permissions": {"admin": true}}, {"id": 2, "username": "reader", "name": "Reader", "permissions": {"admin": false, "canDownload": true}}]

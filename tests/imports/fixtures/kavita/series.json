@@ -1,0 +1,16 @@
+[
+  {"id": 10, "name": "The Left Hand of Darkness", "originalName": "The Left Hand of Darkness",
+   "localizedName": "", "sortName": "Left Hand of Darkness, The", "pages": 300,
+   "coverImageLocked": false, "lastChapterAdded": "2026-05-01T10:00:00",
+   "lastChapterAddedUtc": "2026-05-01T10:00:00Z", "userRating": 0, "hasUserRated": false,
+   "totalReads": 0, "pagesRead": 120, "latestReadDate": "2026-12-01T20:00:00", "format": 3,
+   "created": "2026-05-01T10:00:00", "wordCount": 98000, "libraryId": 1, "libraryName": "Books",
+   "minHoursToRead": 5, "maxHoursToRead": 7, "avgHoursToRead": 6,
+   "folderPath": "/books/Ursula K. Le Guin/The Left Hand of Darkness", "hasCoverImage": true,
+   "aniListId": 0, "malId": 0, "hardcoverId": 1234, "metronId": 0, "comicVineId": null,
+   "mangaBakaId": 0, "cbrId": 0},
+  {"id": 11, "name": "Yotsuba&!", "sortName": "Yotsuba&!", "pages": 400, "pagesRead": 0,
+   "format": 1, "libraryId": 2, "libraryName": "Manga", "folderPath": "/manga/Yotsuba&!",
+   "aniListId": 30104, "malId": 104, "hardcoverId": 0, "metronId": 0, "comicVineId": "",
+   "mangaBakaId": 0, "hasCoverImage": true}
+]

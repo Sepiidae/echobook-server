@@ -1,0 +1,15 @@
+{
+  "id": "u-reader", "username": "reader", "email": null, "type": "user",
+  "mediaProgress": [
+    {"id": "mp1", "userId": "u-reader", "libraryItemId": "li-1", "episodeId": null, "mediaItemId": "b-1", "mediaItemType": "book",
+     "duration": 36000.5, "progress": 0.25, "currentTime": 9000.125, "isFinished": false, "hideFromContinueListening": false,
+     "ebookLocation": "epubcfi(/6/14!/4/2/1:0)", "ebookProgress": 0.2, "lastUpdate": 1767225600000, "startedAt": 1767139200000, "finishedAt": null},
+    {"id": "mp2", "userId": "u-reader", "libraryItemId": "li-pod", "episodeId": "ep-1", "mediaItemId": "ep-1", "mediaItemType": "podcastEpisode",
+     "duration": 100, "progress": 1, "currentTime": 100, "isFinished": true, "lastUpdate": 1767225600000, "startedAt": 1767139200000, "finishedAt": 1767225600000}
+  ],
+  "seriesHideFromContinueListening": [],
+  "bookmarks": [{"libraryItemId": "li-1", "title": "Great line", "time": 1234.5, "createdAt": 1767225600000}],
+  "isActive": true, "isLocked": false, "lastSeen": 1767225600000, "createdAt": 1767000000000,
+  "permissions": {"download": true, "update": false, "delete": false, "upload": false, "accessAllLibraries": true, "accessAllTags": true, "accessExplicitContent": true},
+  "librariesAccessible": [], "itemTagsSelected": [], "hasOpenIDLink": false
+}

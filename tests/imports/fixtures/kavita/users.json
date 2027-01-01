@@ -1,0 +1,11 @@
+[
+  {"id": 1, "username": "admin", "email": "admin@example.invalid", "isPending": false,
+   "ageRestriction": {"ageRating": 0, "includeUnknowns": true}, "created": "2026-03-01T10:00:00",
+   "createdUtc": "2026-03-01T10:00:00Z", "lastActive": "2026-12-31T10:00:00",
+   "lastActiveUtc": "2026-12-31T10:00:00Z", "libraries": [], "roles": ["Admin", "Login"],
+   "identityProvider": 0},
+  {"id": 2, "username": "reader", "email": null, "isPending": false, "roles": ["Login", "Download"],
+   "identityProvider": 0},
+  {"id": 3, "username": "invited", "email": "new@example.invalid", "isPending": true, "roles": ["Login"]},
+  {"id": 4, "username": "locked-out", "roles": ["Download"]}
+]

@@ -1,0 +1,118 @@
+[
+  {
+    "uuid": "0192f7a2-8d3e-7c61-a1b2-3c4d5e6f7a80",
+    "id": 1,
+    "title": "Moby Dick",
+    "subtitle": "or, The Whale",
+    "description": "The voyage of the Pequod.",
+    "language": "en",
+    "publicationDate": "1851-10-18",
+    "releaseDate": null,
+    "rating": 4.5,
+    "pageCount": 635,
+    "duration": 88200.5,
+    "alignedAt": "2026-11-02 18:04:11",
+    "alignedByStorytellerVersion": "3.0.1",
+    "alignedWith": "whisper",
+    "assetDir": "/data/assets/Moby Dick",
+    "coverColorsOverride": null,
+    "createdAt": "2026-10-30 09:00:00",
+    "updatedAt": "2026-11-02 18:04:11",
+    "authors": [
+      {"uuid": "0192f7a2-0000-7000-8000-000000000001", "id": 1, "name": "Herman Melville", "fileAs": "Melville, Herman", "createdAt": "2026-10-30 09:00:00", "updatedAt": "2026-10-30 09:00:00"}
+    ],
+    "narrators": [
+      {"uuid": "0192f7a2-0000-7000-8000-000000000002", "id": 2, "name": "Stewart Wills", "fileAs": "Wills, Stewart", "createdAt": "2026-10-30 09:00:00", "updatedAt": "2026-10-30 09:00:00"}
+    ],
+    "creators": [
+      {"uuid": "0192f7a2-0000-7000-8000-000000000003", "id": 3, "name": "Rockwell Kent", "fileAs": "Kent, Rockwell", "role": "ill", "createdAt": "2026-10-30 09:00:00", "updatedAt": "2026-10-30 09:00:00"}
+    ],
+    "series": [
+      {"uuid": "0192f7a2-0000-7000-8000-0000000000a1", "name": "Sea Stories", "featured": 1, "position": 2, "createdAt": "2026-10-30 09:00:00", "updatedAt": "2026-10-30 09:00:00"}
+    ],
+    "tags": [
+      {"uuid": "0192f7a2-0000-7000-8000-0000000000b1", "name": "Classics", "icon": null, "color": null, "createdAt": "2026-10-30 09:00:00", "updatedAt": "2026-10-30 09:00:00"}
+    ],
+    "collections": [
+      {"uuid": "0192f7a2-0000-7000-8000-0000000000c1", "name": "Favourites", "description": null, "public": 0, "icon": null, "color": null, "createdAt": "2026-10-30 09:00:00", "updatedAt": "2026-10-30 09:00:00"}
+    ],
+    "identifiers": [
+      {"uuid": "0192f7a2-0000-7000-8000-0000000000d1", "kind": "isbn", "name": "ISBN", "urlTemplate": null, "externalSourceUuid": null, "value": "9780142437247"},
+      {"uuid": "0192f7a2-0000-7000-8000-0000000000d2", "kind": "asin", "name": "ASIN", "urlTemplate": null, "externalSourceUuid": null, "value": "B002V0QK4C"}
+    ],
+    "externalData": [],
+    "status": {"uuid": "0192f7a2-0000-7000-8000-0000000000e1", "name": "Reading", "label": null, "createdAt": "2026-10-30 09:00:00", "updatedAt": "2026-10-30 09:00:00"},
+    "position": {
+      "uuid": "0192f7a2-0000-7000-8000-0000000000f1",
+      "locator": {"href": "OEBPS/chapter-003.xhtml", "type": "application/xhtml+xml", "title": "Chapter 3", "locations": {"progression": 0.4, "totalProgression": 0.031, "position": 12, "fragments": ["t=1204.5", "ch3-s12"]}},
+      "timestamp": 1793800000000,
+      "createdAt": "2026-11-03 20:00:00",
+      "updatedAt": "2026-11-05 21:46:40"
+    },
+    "userBookRating": null,
+    "alignmentSummary": {"grade": "A", "score": 0.97, "confidence": 0.95, "sentenceCoverage": 0.99, "audioCoverage": 0.98, "failedChapters": 0, "unalignedAudio": 0, "previousGrade": null},
+    "ebook": {
+      "uuid": "0192f7a2-0000-7000-8000-000000000101", "filepath": "/books/Herman Melville/Moby Dick/Moby Dick.epub", "missing": 0, "coverOrigin": "extracted",
+      "cover": {"sha256": "aa11bb22cc33dd44ee55ff6600112233445566778899aabbccddeeff00112233", "width": 1400, "height": 2100, "blurhash": "LEHV6nWB2yk8", "colors": null},
+      "isEpub2": 0, "createdAt": "2026-10-30 09:00:00", "updatedAt": "2026-10-30 09:00:00", "fingerprint": "f00d", "pageCount": 635, "fileSize": 1234567, "identifiers": []
+    },
+    "audiobook": {
+      "uuid": "0192f7a2-0000-7000-8000-000000000102", "filepath": "/books/Herman Melville/Moby Dick/audio", "missing": 0, "coverOrigin": "extracted",
+      "cover": {"sha256": "bb11bb22cc33dd44ee55ff6600112233445566778899aabbccddeeff00112233", "width": 1400, "height": 1400, "blurhash": "LEHV6nWB2yk8", "colors": null},
+      "createdAt": "2026-10-30 09:00:00", "updatedAt": "2026-10-30 09:00:00", "fingerprint": "beef", "duration": 88200.5, "fileSize": 987654321, "identifiers": []
+    },
+    "readaloud": {
+      "uuid": "0192f7a2-0000-7000-8000-000000000103", "filepath": "/data/assets/Moby Dick/Moby Dick (readaloud).epub", "missing": 0, "coverOrigin": "extracted",
+      "cover": {"sha256": "cc11bb22cc33dd44ee55ff6600112233445566778899aabbccddeeff00112233", "width": 1400, "height": 2100, "blurhash": "LEHV6nWB2yk8", "colors": null},
+      "isEpub2": 0, "status": "ALIGNED", "currentStage": "SYNC_CHAPTERS", "stageProgress": 1, "queuePosition": null, "restartPending": 0,
+      "createdAt": "2026-10-30 09:00:00", "updatedAt": "2026-11-02 18:04:11", "fingerprint": "cafe", "pageCount": 635, "duration": 88200.5, "fileSize": 1012345678, "identifiers": []
+    },
+    "job": null
+  },
+  {
+    "uuid": "0192f7a2-8d3e-7c61-a1b2-3c4d5e6f7a81",
+    "id": 2,
+    "title": "Walden",
+    "subtitle": null,
+    "description": null,
+    "language": "en",
+    "publicationDate": null,
+    "releaseDate": "1854",
+    "rating": null,
+    "pageCount": null,
+    "duration": null,
+    "alignedAt": null,
+    "alignedByStorytellerVersion": null,
+    "alignedWith": null,
+    "assetDir": "/data/assets/Walden",
+    "coverColorsOverride": null,
+    "createdAt": "2026-10-31 09:00:00",
+    "updatedAt": "2026-10-31 09:00:00",
+    "authors": [{"uuid": "0192f7a2-0000-7000-8000-000000000004", "id": 4, "name": "Henry David Thoreau", "fileAs": "Thoreau, Henry David", "createdAt": "2026-10-31 09:00:00", "updatedAt": "2026-10-31 09:00:00"}],
+    "narrators": [],
+    "creators": [],
+    "series": [],
+    "tags": [],
+    "collections": [],
+    "identifiers": [],
+    "externalData": [],
+    "status": {"uuid": "0192f7a2-0000-7000-8000-0000000000e2", "name": "Read", "label": null, "createdAt": "2026-10-30 09:00:00", "updatedAt": "2026-10-30 09:00:00"},
+    "position": null,
+    "userBookRating": null,
+    "alignmentSummary": null,
+    "ebook": {
+      "uuid": "0192f7a2-0000-7000-8000-000000000201", "filepath": "/books/Thoreau/Walden/Walden.epub", "missing": 0, "coverOrigin": null,
+      "cover": null, "isEpub2": 0, "createdAt": "2026-10-31 09:00:00", "updatedAt": "2026-10-31 09:00:00", "fingerprint": "abcd", "pageCount": 300, "fileSize": 543210, "identifiers": []
+    },
+    "audiobook": {
+      "uuid": "0192f7a2-0000-7000-8000-000000000202", "filepath": "/books/Thoreau/Walden/Walden.m4b", "missing": 0, "coverOrigin": null,
+      "cover": null, "createdAt": "2026-10-31 09:00:00", "updatedAt": "2026-10-31 09:00:00", "fingerprint": "dcba", "duration": 43200, "fileSize": 400000000, "identifiers": []
+    },
+    "readaloud": {
+      "uuid": "0192f7a2-0000-7000-8000-000000000203", "filepath": null, "missing": 0, "coverOrigin": null, "cover": null,
+      "isEpub2": 0, "status": "PROCESSING", "currentStage": "TRANSCRIBE_CHAPTERS", "stageProgress": 0.4, "queuePosition": 0, "restartPending": 0,
+      "createdAt": "2026-10-31 09:00:00", "updatedAt": "2026-11-06 10:00:00", "fingerprint": null, "pageCount": null, "duration": null, "fileSize": null, "identifiers": []
+    },
+    "job": {"uuid": "0192f7a2-0000-7000-8000-000000000301", "bookUuid": "0192f7a2-8d3e-7c61-a1b2-3c4d5e6f7a81", "type": "process", "status": "RUNNING"}
+  }
+]

@@ -1,0 +1,28 @@
+[
+ {
+  "id": "0AVRGJ4MZ4MRX",
+  "email": "admin@example.org",
+  "roles": [
+   "ADMIN",
+   "FILE_DOWNLOAD",
+   "USER"
+  ],
+  "sharedAllLibraries": true,
+  "sharedLibrariesIds": [],
+  "labelsAllow": [],
+  "labelsExclude": []
+ },
+ {
+  "id": "0AVRGK00000US",
+  "email": "reader@example.org",
+  "roles": [
+   "USER"
+  ],
+  "sharedAllLibraries": false,
+  "sharedLibrariesIds": [
+   "0AVRG3ZKQ3FPN"
+  ],
+  "labelsAllow": [],
+  "labelsExclude": []
+ }
+]

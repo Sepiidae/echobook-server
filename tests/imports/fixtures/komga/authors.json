@@ -1,0 +1,28 @@
+{
+ "content": [
+  {
+   "name": "Brian K. Vaughan",
+   "role": "writer"
+  },
+  {
+   "name": "Fiona Staples",
+   "role": "penciller"
+  },
+  {
+   "name": "Fiona Staples",
+   "role": "cover"
+  }
+ ],
+ "pageable": {
+  "pageNumber": 0,
+  "pageSize": 2
+ },
+ "last": true,
+ "totalElements": 3,
+ "totalPages": 2,
+ "size": 2,
+ "number": 0,
+ "first": true,
+ "numberOfElements": 3,
+ "empty": false
+}

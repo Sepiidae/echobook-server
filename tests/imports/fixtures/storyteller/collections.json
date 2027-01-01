@@ -1,0 +1,7 @@
+[
+  {"uuid": "0192f7a2-0000-7000-8000-0000000000c1", "name": "Favourites", "description": "Keepers", "public": 0, "icon": null, "color": null,
+   "createdAt": "2026-10-30 09:00:00", "updatedAt": "2026-10-30 09:00:00",
+   "users": [{"id": "0192f7a2-0000-7000-8000-00000000aa01", "email": "ishmael@example.test", "username": "ishmael"}]},
+  {"uuid": "0192f7a2-0000-7000-8000-0000000000c2", "name": "Book club", "description": null, "public": 1, "icon": null, "color": null,
+   "createdAt": "2026-10-30 09:00:00", "updatedAt": "2026-10-30 09:00:00", "users": []}
+]

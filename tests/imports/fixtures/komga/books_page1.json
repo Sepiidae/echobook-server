@@ -1,0 +1,95 @@
+{
+ "content": [
+  {
+   "id": "0AVRG6B00K003",
+   "seriesId": "0AVRG5SER1ES2",
+   "seriesTitle": "A Novel",
+   "libraryId": "0AVRG4AAAAEBK",
+   "name": "A Novel",
+   "url": "/data/books/Novel/A Novel.epub",
+   "number": 1,
+   "created": "2026-05-01T10:00:00Z",
+   "lastModified": "2026-06-01T10:00:00Z",
+   "fileLastModified": "2026-05-01T09:00:00Z",
+   "sizeBytes": 52428800,
+   "size": "50 MiB",
+   "media": {
+    "status": "READY",
+    "mediaType": "application/epub+zip",
+    "pagesCount": 0,
+    "comment": "",
+    "epubDivinaCompatible": false,
+    "epubIsKepub": false,
+    "mediaProfile": "EPUB"
+   },
+   "metadata": {
+    "title": "A Novel",
+    "titleLock": false,
+    "summary": "Alana and Marko flee.",
+    "summaryLock": false,
+    "number": "1",
+    "numberLock": false,
+    "numberSort": 1.0,
+    "numberSortLock": false,
+    "releaseDate": "2012-03-14",
+    "releaseDateLock": false,
+    "authors": [
+     {
+      "name": "Brian K. Vaughan",
+      "role": "writer"
+     },
+     {
+      "name": "Fiona Staples",
+      "role": "penciller"
+     }
+    ],
+    "authorsLock": false,
+    "notableEntities": [],
+    "notableEntitiesLock": false,
+    "tags": [
+     "space"
+    ],
+    "tagsLock": false,
+    "isbn": "9781607066019",
+    "isbnLock": false,
+    "links": [
+     {
+      "label": "Image",
+      "url": "https://imagecomics.com/comics/series/saga"
+     },
+     {
+      "label": "evil",
+      "url": "javascript:alert(1)"
+     }
+    ],
+    "linksLock": false,
+    "created": "2026-05-01T10:00:00Z",
+    "lastModified": "2026-06-01T10:00:00Z"
+   },
+   "readProgress": {
+    "page": 3,
+    "completed": false,
+    "readDate": "2026-06-02T20:00:00Z",
+    "created": "2026-06-02T19:00:00Z",
+    "lastModified": "2026-06-02T20:00:00Z",
+    "deviceId": "",
+    "deviceName": ""
+   },
+   "deleted": false,
+   "fileHash": "abc123",
+   "oneshot": true
+  }
+ ],
+ "pageable": {
+  "pageNumber": 1,
+  "pageSize": 2
+ },
+ "last": true,
+ "totalElements": 3,
+ "totalPages": 2,
+ "size": 2,
+ "number": 1,
+ "first": false,
+ "numberOfElements": 1,
+ "empty": false
+}

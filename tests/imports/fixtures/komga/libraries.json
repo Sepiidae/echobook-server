@@ -1,0 +1,5 @@
+[
+ {"id": "0AVRG3ZKQ3FPN", "name": "Comics", "root": "/data/comics", "importComicInfoBook": true, "importComicInfoSeries": true, "importComicInfoCollection": true, "importComicInfoReadList": true, "importComicInfoSeriesAppendVolume": true, "importEpubBook": true, "importEpubSeries": true, "importMylarSeries": true, "importLocalArtwork": true, "importBarcodeIsbn": false, "scanForceModifiedTime": false, "scanInterval": "EVERY_6H", "scanOnStartup": false, "scanCbx": true, "scanPdf": false, "scanEpub": false, "scanDirectoryExclusions": ["#recycle", "@eaDir", "@Recycle"], "repairExtensions": false, "convertToCbz": false, "emptyTrashAfterScan": false, "seriesCover": "FIRST", "hashFiles": true, "hashPages": false, "hashKoreader": false, "analyzeDimensions": true, "oneshotsDirectory": null, "unavailable": false},
+ {"id": "0AVRG4AAAAEBK", "name": "Books", "root": "/data/books", "scanCbx": false, "scanPdf": true, "scanEpub": true, "unavailable": false},
+ {"id": "../../etc", "name": "Bad id"}
+]

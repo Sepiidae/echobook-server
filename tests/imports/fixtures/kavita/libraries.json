@@ -1,0 +1,8 @@
+[
+  {"id": 1, "name": "Books", "type": 2, "lastScanned": "2026-12-30T04:00:00", "folderWatchMode": 0,
+   "includeInDashboard": true, "folders": ["/books"], "libraryFileTypes": [2, 3],
+   "excludePatterns": [], "defaultLanguage": "", "metadataProvider": 0, "hasCoverImage": true},
+  {"id": 2, "name": "Manga", "type": 0, "lastScanned": "2026-12-30T04:00:00", "folderWatchMode": 0,
+   "includeInDashboard": true, "folders": ["/manga", "/more-manga"], "libraryFileTypes": [1],
+   "excludePatterns": [], "defaultLanguage": "ja", "metadataProvider": 0, "hasCoverImage": true}
+]
