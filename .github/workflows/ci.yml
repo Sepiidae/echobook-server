@@ -89,7 +89,7 @@ jobs:
           echo stand-in > dist/echobook/echobook-service.exe
           cp packaging/windows/echobook-service.xml dist/echobook/
           dotnet tool install --global wix --version 7.0.1
-          wix build -acceptEula wix7 packaging/windows/echobook-server.wxs -d Version=0.0.1 -d Dist="$(pwd -W)/dist/echobook" -o test.msi
+          wix build -acceptEula wix7 -arch x64 packaging/windows/echobook-server.wxs -d Version=0.0.1 -d Dist="$(pwd -W)/dist/echobook" -o test.msi
           packaging/windows/check-msi.sh test.msi echobook.exe
       - name: Install and uninstall it
         shell: pwsh
