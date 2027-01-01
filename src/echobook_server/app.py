@@ -2,17 +2,20 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Annotated
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from . import __version__, migrate
+from .api import auth as auth_api
+from .api import me as me_api
+from .api import users as users_api
 from .config import Settings
 from .db import make_engine, make_sessionmaker
+from .security.crypto import SecretBox, load_master_key
+from .services.auth import load_issuer
 
 API_VERSION_MIN = 1
 API_VERSION_MAX = 1
@@ -37,15 +40,6 @@ class Meta(BaseModel):
     min_client: MinClient
 
 
-async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
-    maker: async_sessionmaker[AsyncSession] = request.app.state.sessionmaker
-    async with maker() as session:
-        yield session
-
-
-Session = Annotated[AsyncSession, Depends(get_session)]
-
-
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
 
@@ -57,8 +51,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         engine = make_engine(url)
         if settings.auto_migrate:
             await migrate.upgrade(engine)
+        secret = settings.secret_key.get_secret_value() if settings.secret_key else None
+        box = SecretBox(load_master_key(secret, settings.data_dir))
+        maker = make_sessionmaker(engine)
         app.state.engine = engine
-        app.state.sessionmaker = make_sessionmaker(engine)
+        app.state.sessionmaker = maker
+        app.state.box = box
+        app.state.issuer = None
+        if await migrate.current_revision(engine) == migrate.head_revision():
+            async with maker() as session:
+                app.state.issuer = await load_issuer(session, box)
         try:
             yield
         finally:
@@ -101,4 +103,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             min_client=MinClient(web="0.1.0", desktop="0.1.0", mobile="0.1.0"),
         )
 
+    for router in (auth_api.router, me_api.router, users_api.router):
+        app.include_router(router)
     return app

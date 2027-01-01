@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -15,6 +16,9 @@ class Settings(BaseSettings):
     # Apply pending migrations when the server starts. Safe with one replica. With several (on
     # PostgreSQL or MariaDB) the Helm pre-upgrade job migrates first, so startup has nothing to do.
     auto_migrate: bool = True
+    # Master key for secrets stored in the database (at least 32 characters). If unset, a key is
+    # generated in <data_dir>/secret.key. Every replica must share it.
+    secret_key: SecretStr | None = None
     host: str = "127.0.0.1"
     port: int = 8080
     # DLNA/UPnP sharing is off unless the admin turns it on for this server AND the repo owner
