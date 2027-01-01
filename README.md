@@ -31,6 +31,14 @@ PostgreSQL or MariaDB.
 - [echobook-web](https://github.com/Sepiidae/echobook-web): web client (uploads and admin)
 - [echobook-clients](https://github.com/Sepiidae/echobook-clients): desktop and mobile apps (Rust)
 
+## Release announcements
+
+Each release is announced on [sepiidae.com](https://www.sepiidae.com) (Software category) by the
+release workflow, using `packaging/wordpress/announce.py` (the same file in echobook-server,
+echobook-web and echobook-clients). It needs the Actions variables `WP_URL` and `WP_USER` and the
+secret `WP_APP_PASSWORD` (an application password for that WordPress user). If they're missing or
+the site is down, the release still succeeds with a warning. Preview a post with `--dry-run`.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
