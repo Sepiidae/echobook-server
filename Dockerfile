@@ -9,6 +9,9 @@ COPY src ./src
 RUN uv sync --frozen --no-dev
 
 FROM python:${PYTHON}-slim-bookworm
+# bsdtar (libarchive, BSD licence) reads CBR and CB7 comics for metadata extraction.
+RUN apt-get update && apt-get install -y --no-install-recommends libarchive-tools \
+    && rm -rf /var/lib/apt/lists/*
 RUN useradd --system --uid 10001 --home /data echobook && mkdir -p /data && chown echobook /data
 COPY --from=build /app /app
 ENV PATH=/app/.venv/bin:$PATH ECHOBOOK_DATA_DIR=/data ECHOBOOK_HOST=0.0.0.0 ECHOBOOK_PORT=8080
