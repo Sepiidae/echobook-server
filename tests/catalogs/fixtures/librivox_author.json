@@ -1,0 +1,68 @@
+{
+ "books": [
+  {
+   "id": "86",
+   "title": "Emma",
+   "description": "Sherry reads Jane Austen’s sparkling comedy of manners with wit and vivacity, and brings the characters to life. Mr. Woodhouse worries and frets, Miss Bates chatters on, and Emma blithely manipulates…",
+   "url_text_source": "https://www.gutenberg.org/etext/158",
+   "language": "English",
+   "url_zip_file": "https://archive.org/compress/emma_solo_librivox/formats=64KBPS MP3&file=/emma_solo_librivox.zip",
+   "url_librivox": "https://librivox.org/emma-by-jane-austen-solo/",
+   "totaltimesecs": 64950,
+   "authors": [
+    {
+     "id": "155",
+     "first_name": "Jane",
+     "last_name": "Austen",
+     "dob": "1775",
+     "dod": "1817"
+    }
+   ],
+   "url_iarchive": "https://www.archive.org/details/emma_solo_librivox",
+   "genres": [
+    {
+     "id": "19",
+     "name": "Humorous Fiction"
+    },
+    {
+     "id": "27",
+     "name": "Romance"
+    }
+   ]
+  },
+  {
+   "id": "219",
+   "title": "Northanger Abbey",
+   "description": "Northanger Abbey is a hilarious parody of 18th century gothic novels. The heroine, 17-year old Catherine, has been reading far too many “horrid” gothic novels and would love to encounter some…",
+   "url_text_source": "https://www.gutenberg.org/etext/121",
+   "language": "English",
+   "url_zip_file": "https://archive.org/compress/northanger_abbey_librivox/formats=64KBPS MP3&file=/northanger_abbey_librivox.zip",
+   "url_librivox": "https://librivox.org/northanger-abbey-by-jane-austen/",
+   "totaltimesecs": 29522,
+   "authors": [
+    {
+     "id": "155",
+     "first_name": "Jane",
+     "last_name": "Austen",
+     "dob": "1775",
+     "dod": "1817"
+    }
+   ],
+   "url_iarchive": "https://www.archive.org/details/northanger_abbey_librivox",
+   "genres": [
+    {
+     "id": "16",
+     "name": "Horror & Supernatural Fiction"
+    },
+    {
+     "id": "27",
+     "name": "Romance"
+    },
+    {
+     "id": "29",
+     "name": "Satire"
+    }
+   ]
+  }
+ ]
+}

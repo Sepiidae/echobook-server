@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<?xml-stylesheet href="https://standardebooks.org/feeds/atom/style" type="text/xsl"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
+	<id>https://standardebooks.org/feeds/atom/new-releases</id>
+	<link href="https://standardebooks.org/feeds/atom/new-releases" rel="self" type="application/atom+xml"/>
+	<title>Standard Ebooks - Newest Ebooks</title>
+	<subtitle>The 15 latest Standard Ebooks, most-recently-released first.</subtitle>
+	<icon>https://standardebooks.org/images/logo.png</icon>
+	<updated>2027-01-01T15:01:01Z</updated>
+	<author>
+		<name>Standard Ebooks</name>
+		<uri>https://standardebooks.org</uri>
+	</author>
+	<link href="https://standardebooks.org/opensearch" rel="search" title="Standard Ebooks" type="application/opensearchdescription+xml"/>
+	<entry>
+		<id>https://standardebooks.org/ebooks/virginia-woolf/the-waves</id>
+		<title>The Waves</title>
+		<author>
+			<name>Virginia Woolf</name>
+			<uri>https://standardebooks.org/ebooks/virginia-woolf</uri>
+		</author>
+		<published>2027-01-01T14:48:05Z</published>
+		<updated>2027-01-01T14:48:06Z</updated>
+		<rights>Public domain in the United States. Users located outside of the United States must check their local laws before using this ebook. Original content released to the public domain via the Creative Commons CC0 1.0 Universal Public Domain Dedication.</rights>
+		<summary type="text">Six friends muse on life and death in interconnected stream-of-consciousness monologues.</summary>
+		<category scheme="http://purl.org/dc/terms/LCSH" term="Identity (Psychology)--Fiction"/>
+		<category scheme="http://purl.org/dc/terms/LCSH" term="Friendship--Fiction"/>
+		<category scheme="https://standardebooks.org/vocab/subjects" term="Fiction"/>
+		<media:thumbnail height="525" url="https://standardebooks.org/ebooks/virginia-woolf/the-waves/downloads/cover-thumbnail.jpg" width="350"/>
+		<link href="https://standardebooks.org/ebooks/virginia-woolf/the-waves" rel="alternate" title="This ebook’s page at Standard Ebooks" type="application/xhtml+xml"/>
+		<link href="https://standardebooks.org/ebooks/virginia-woolf/the-waves/downloads/virginia-woolf_the-waves.epub?source=feed" length="770351" rel="enclosure" title="Recommended compatible epub" type="application/epub+zip"/>
+		<link href="https://standardebooks.org/ebooks/virginia-woolf/the-waves/downloads/virginia-woolf_the-waves_advanced.epub?source=feed" length="822221" rel="enclosure" title="Advanced epub" type="application/epub+zip"/>
+		<link href="https://standardebooks.org/ebooks/virginia-woolf/the-waves/downloads/virginia-woolf_the-waves.kepub.epub?source=feed" length="723575" rel="enclosure" title="Kobo Kepub epub" type="application/kepub+zip"/>
+		<link href="https://standardebooks.org/ebooks/virginia-woolf/the-waves/downloads/virginia-woolf_the-waves.azw3?source=feed" length="835365" rel="enclosure" title="Amazon Kindle azw3" type="application/x-mobipocket-ebook"/>
+		<link href="https://standardebooks.org/ebooks/virginia-woolf/the-waves/text/single-page" length="518332" rel="enclosure" title="XHTML" type="application/xhtml+xml"/>
+	</entry>
+	<entry>
+		<id>https://standardebooks.org/ebooks/william-faulkner/sanctuary</id>
+		<title>Sanctuary</title>
+		<author>
+			<name>William Faulkner</name>
+			<uri>https://standardebooks.org/ebooks/william-faulkner</uri>
+		</author>
+		<published>2027-01-01T14:47:42Z</published>
+		<updated>2027-01-01T14:47:43Z</updated>
+		<rights>Public domain in the United States. Users located outside of the United States must check their local laws before using this ebook. Original content released to the public domain via the Creative Commons CC0 1.0 Universal Public Domain Dedication.</rights>
+		<summary type="text">The daughter of a powerful judge is stranded at a mansion ruled by bootleggers, setting off a spiral of murder, corruption, and a desperate lawyer’s search for the truth.</summary>
+		<category scheme="https://standardebooks.org/vocab/subjects" term="Fiction"/>
+		<media:thumbnail height="525" url="https://standardebooks.org/ebooks/william-faulkner/sanctuary/downloads/cover-thumbnail.jpg" width="350"/>
+		<link href="https://standardebooks.org/ebooks/william-faulkner/sanctuary" rel="alternate" title="This ebook’s page at Standard Ebooks" type="application/xhtml+xml"/>
+		<link href="https://standardebooks.org/ebooks/william-faulkner/sanctuary/downloads/william-faulkner_sanctuary.epub?source=feed" length="326866" rel="enclosure" title="Recommended compatible epub" type="application/epub+zip"/>
+		<link href="https://standardebooks.org/ebooks/william-faulkner/sanctuary/downloads/william-faulkner_sanctuary_advanced.epub?source=feed" length="222741" rel="enclosure" title="Advanced epub" type="application/epub+zip"/>
+		<link href="https://standardebooks.org/ebooks/william-faulkner/sanctuary/downloads/william-faulkner_sanctuary.kepub.epub?source=feed" length="284545" rel="enclosure" title="Kobo Kepub epub" type="application/kepub+zip"/>
+		<link href="https://standardebooks.org/ebooks/william-faulkner/sanctuary/downloads/william-faulkner_sanctuary.azw3?source=feed" length="451815" rel="enclosure" title="Amazon Kindle azw3" type="application/x-mobipocket-ebook"/>
+		<link href="https://standardebooks.org/ebooks/william-faulkner/sanctuary/text/single-page" length="549597" rel="enclosure" title="XHTML" type="application/xhtml+xml"/>
+	</entry>
+</feed>
