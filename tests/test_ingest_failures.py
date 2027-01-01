@@ -403,3 +403,18 @@ def test_the_approver_and_the_editor_can_follow_their_jobs(world: World) -> None
     assert edited.status_code == 200, edited.text
     move = edited.json()["move_job_id"]
     assert move and world.wait_job(move, who="cat")["status"] == "done"
+
+
+def test_a_cut_off_epub_says_it_is_damaged(world: World) -> None:
+    whole = b.epub3()
+    item = world.upload([("book.epub", whole[: len(whole) * 2 // 3])])
+    failed = world.wait(item, "failed")
+    assert "damaged or incomplete" in failed["error"]
+
+
+def test_a_refused_file_says_what_it_is(world: World) -> None:
+    world.settings.ingest_formats = ["epub"]
+    pdf = world.upload([("book.epub", b.pdf())])
+    assert "this file is a PDF, which isn't a format" in world.wait(pdf, "failed")["error"]
+    unknown = world.upload([("book.epub", b"<html></html>")])
+    assert "isn't a format EchoBook accepts" in world.wait(unknown, "failed")["error"]

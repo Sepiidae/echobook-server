@@ -1,6 +1,7 @@
 """Metadata extraction: each format from generated fixtures, filename guesses, and hostile files."""
 
 import asyncio
+import io
 import json
 import os
 import shutil
@@ -14,6 +15,7 @@ import pytest
 from echobook_server.metadata import Extracted, Format, Limits, extract, extract_sync
 from echobook_server.metadata import text as meta_text
 from echobook_server.metadata.archive_tool import find_tool
+from echobook_server.metadata.detect import describe, detect, looks_like_damaged_zip
 from echobook_server.metadata.safety import Deadline, safe_member_name
 
 from . import metadata_builders as b
@@ -527,3 +529,280 @@ def test_zipfile_module_is_not_tricked_by_sizes(tmp_path: Path) -> None:
     path.write_bytes(bytes(raw))
     result = run(path)
     assert isinstance(result, Extracted)
+
+
+# --- Detection of unusual but readable EPUBs ----------------------------------------------------
+
+
+def _with_method(data: bytes, name: bytes, method: int) -> bytes:
+    """`data` with one member's compression method changed in both of its headers."""
+    out = bytearray(data)
+    local = out.find(b"PK\x03\x04")
+    while local != -1:
+        length = int.from_bytes(out[local + 26 : local + 28], "little")
+        if out[local + 30 : local + 30 + length] == name:
+            out[local + 8 : local + 10] = method.to_bytes(2, "little")
+            break
+        local = out.find(b"PK\x03\x04", local + 4)
+    central = out.find(b"PK\x01\x02")
+    while central != -1:
+        length = int.from_bytes(out[central + 28 : central + 30], "little")
+        if out[central + 46 : central + 46 + length] == name:
+            out[central + 10 : central + 12] = method.to_bytes(2, "little")
+            break
+        central = out.find(b"PK\x01\x02", central + 4)
+    return bytes(out)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        pytest.param(
+            b.zip_bytes(
+                [
+                    ("mimetype", b"\xef\xbb\xbfapplication/epub+zip\r\n"),
+                    ("OEBPS/content.opf", b.OPF3.encode()),
+                ],
+                stored_first=True,
+            ),
+            id="mimetype-with-bom-and-newline",
+        ),
+        pytest.param(
+            b.zip_bytes([("META-INF\\container.xml", b.CONTAINER), ("OEBPS/a.opf", b"x")]),
+            id="backslash-paths",
+        ),
+        pytest.param(
+            b.zip_bytes([("./META-INF/container.xml", b.CONTAINER), ("OEBPS/a.opf", b"x")]),
+            id="dot-slash-paths",
+        ),
+        pytest.param(b"MZ" + b"\0" * 4000 + b.epub3(), id="something-in-front"),
+        pytest.param(_with_method(b.epub3(), b"mimetype", 99), id="unreadable-mimetype-member"),
+    ],
+)
+def test_unusual_epubs_are_still_epubs(tmp_path: Path, data: bytes) -> None:
+    path = b.write(tmp_path, "book.epub", data)
+    with path.open("rb") as fh:
+        assert detect(fh) == Format.EPUB
+        assert not looks_like_damaged_zip(fh)
+
+
+def test_a_cut_off_epub_is_reported_as_damaged(tmp_path: Path) -> None:
+    whole = b.epub3()
+    path = b.write(tmp_path, "book.epub", whole[: len(whole) * 2 // 3])
+    with path.open("rb") as fh:
+        assert detect(fh) == Format.UNKNOWN
+        assert looks_like_damaged_zip(fh)
+    not_zip = b.write(tmp_path, "notes.epub", b"just some text")
+    with not_zip.open("rb") as fh:
+        assert not looks_like_damaged_zip(fh)
+
+
+class _Unseekable(io.BytesIO):
+    """A stream zipfile can't seek back in, so it writes a data descriptor after every member
+    (general purpose flag bit 3), as streaming tools and some publishers' pipelines do."""
+
+    def seekable(self) -> bool:
+        return False
+
+
+def _streamed_zip(entries: list[tuple[str, bytes, int]], *, zip64: bool = False) -> bytes:
+    buffer = _Unseekable()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name, data, method in entries:
+            info = zipfile.ZipInfo(name)
+            info.compress_type = method
+            with archive.open(info, "w", force_zip64=zip64) as member:
+                member.write(data)
+    return buffer.getvalue()
+
+
+def _set_flags(data: bytes, flags: int) -> bytes:
+    """Every member's general purpose flags set to `flags` in both headers."""
+    out = bytearray(data)
+    for signature, offset in ((b"PK\x03\x04", 6), (b"PK\x01\x02", 8)):
+        at = out.find(signature)
+        while at != -1:
+            out[at + offset : at + offset + 2] = flags.to_bytes(2, "little")
+            at = out.find(signature, at + 4)
+    return bytes(out)
+
+
+def _with_extra_field(data: bytes, name: bytes) -> bytes:
+    """A copy of a stored zip whose `name` member has an extra field in its local header."""
+    src = zipfile.ZipFile(io.BytesIO(data))
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for info in src.infolist():
+            if info.filename.encode() == name:
+                info.extra = b"\xfe\xca\x04\x00\x00\x00\x00\x00"  # a 4-byte unknown field
+            archive.writestr(info, src.read(info))
+    return buffer.getvalue()
+
+
+STORED, DEFLATED = zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED
+EPUB_PARTS = [
+    ("META-INF/container.xml", b.CONTAINER),
+    ("OEBPS/content.opf", b.OPF3.encode()),
+    ("OEBPS/nav.xhtml", b.NAV),
+    ("OEBPS/images/cover.jpg", b.JPEG),
+]
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        pytest.param(
+            b.zip_bytes([("mimetype", b"application/epub+zip"), *EPUB_PARTS]),
+            id="mimetype-compressed",
+        ),
+        pytest.param(
+            b.zip_bytes([*EPUB_PARTS, ("mimetype", b"application/epub+zip")]),
+            id="mimetype-not-first",
+        ),
+        pytest.param(b.zip_bytes(EPUB_PARTS), id="no-mimetype-but-a-container"),
+        pytest.param(
+            b.zip_bytes([("mimetype", b"application/epub+zip"), ("OEBPS/content.opf", b"x")]),
+            id="mimetype-but-no-container",
+        ),
+        pytest.param(
+            _with_extra_field(
+                b.zip_bytes(
+                    [("mimetype", b"application/epub+zip"), *EPUB_PARTS], stored_first=True
+                ),
+                b"mimetype",
+            ),
+            id="mimetype-with-an-extra-field",
+        ),
+        pytest.param(
+            _streamed_zip(
+                [("mimetype", b"application/epub+zip", STORED)]
+                + [(n, d, DEFLATED) for n, d in EPUB_PARTS]
+            ),
+            id="data-descriptors",
+        ),
+        pytest.param(
+            _streamed_zip(
+                [("mimetype", b"application/epub+zip", STORED)]
+                + [(n, d, DEFLATED) for n, d in EPUB_PARTS],
+                zip64=True,
+            ),
+            id="zip64",
+        ),
+    ],
+)
+def test_epub_quirks_are_still_epubs(tmp_path: Path, data: bytes) -> None:
+    path = b.write(tmp_path, "book.epub", data)
+    with path.open("rb") as fh:
+        assert detect(fh) == Format.EPUB
+        assert describe(fh) == "an EPUB"
+    result = run(path)
+    assert result.format == Format.EPUB
+
+
+def _publisher_epub() -> bytes:
+    """The structure of a retail EPUB 3 a maintainer uploaded (none of its content): `mimetype`
+    stored first with no extra field, then the OPF at the archive root (not in a folder), large
+    images and fonts, and `META-INF/container.xml` only near the end. Every member carries a data
+    descriptor and general purpose flags 0x0816 (data descriptor, deflate option bits, UTF-8), and
+    every timestamp is the DOS epoch."""
+    noise = bytes((i * 7919 + (i >> 8) * 31) & 0xFF for i in range(150_000))
+    container = b.CONTAINER.replace(b"OEBPS/content.opf", b"Publisher_123_epub3_opf_r1.opf")
+    opf = b.OPF3.replace('href="', 'href="OEBPS/')
+    entries = [
+        ("mimetype", b"application/epub+zip", STORED),
+        ("Publisher_123_epub3_opf_r1.opf", opf.encode(), DEFLATED),
+        ("OEBPS/images/Publisher_123_epub3_002_r1.jpg", b.JPEG + noise, DEFLATED),
+        ("OEBPS/fonts/Sans.otf", noise[::-1], DEFLATED),
+        *[(f"OEBPS/Publisher_123_epub3_c{n:03}_r1.xhtml", b"<html/>", DEFLATED) for n in range(20)],
+        ("META-INF/com.apple.ibooks.display-options.xml", b"<display_options/>", DEFLATED),
+        ("OEBPS/nav.xhtml", b.NAV, DEFLATED),
+        ("OEBPS/text/ch1.xhtml", b"<html/>", DEFLATED),
+        ("OEBPS/images/cover.jpg", b.JPEG, DEFLATED),
+        ("META-INF/container.xml", container, DEFLATED),
+    ]
+    return _set_flags(_streamed_zip(entries), 0x0816)
+
+
+def test_the_maintainers_publisher_epub_structure(tmp_path: Path) -> None:
+    data = _publisher_epub()
+    assert all(i.flag_bits == 0x0816 for i in zipfile.ZipFile(io.BytesIO(data)).infolist())
+    path = b.write(tmp_path, "book.epub", data)
+    with path.open("rb") as fh:
+        assert detect(fh) == Format.EPUB
+    result = run(path)
+    assert result.format == Format.EPUB
+    assert result.title and not result.warnings
+
+
+def test_the_maintainers_upload_cut_short_is_reported_as_damaged(tmp_path: Path) -> None:
+    """What reached the server: the first 1.5% of that EPUB. The mimetype and the OPF are whole,
+    the cut falls inside the first image, and there is no central directory, so no zip reader can
+    open it: it must be reported as damaged, not as an unknown format."""
+    data = _publisher_epub()
+    path = b.write(tmp_path, "book.epub", data[: int(len(data) * 0.015) + 2_000])
+    with path.open("rb") as fh:
+        assert detect(fh) == Format.UNKNOWN
+        assert looks_like_damaged_zip(fh)
+        assert describe(fh) == "a damaged or incomplete zip"
+
+
+def test_a_kepub_is_an_epub(tmp_path: Path) -> None:
+    chapter = (
+        b'<html xmlns="http://www.w3.org/1999/xhtml"><body><div id="book-columns">'
+        b'<span class="koboSpan" id="kobo.1.1">Text</span></div></body></html>'
+    )
+    data = b.zip_bytes(
+        [
+            ("mimetype", b"application/epub+zip"),
+            *EPUB_PARTS,
+            ("OEBPS/text/ch1.xhtml", chapter),
+        ],
+        stored_first=True,
+    )
+    path = b.write(tmp_path, "Some Book.kepub.epub", data)
+    with path.open("rb") as fh:
+        assert detect(fh) == Format.EPUB
+    assert run(path).format == Format.EPUB
+
+
+@pytest.mark.parametrize(
+    "entries",
+    [
+        pytest.param(
+            [
+                ("Chapter 1/", b""),
+                *[(f"Chapter 1/{n:03}.jpg", b.JPEG) for n in range(2)],
+                ("Chapter 2/", b""),
+                *[(f"Chapter 2/{n:03}.png", b.PNG) for n in range(2)],
+                ("Chapter 2/Thumbs.db", b"x"),
+                ("__MACOSX/Chapter 1/._000.jpg", b"x"),
+                ("__MACOSX/Chapter 1/._001.jpg", b"x"),
+                (".DS_Store", b"x"),
+                ("notes.txt", b"x"),
+            ],
+            id="folders-and-clutter-without-comicinfo",
+        ),
+        pytest.param(
+            [("Issue 1/ComicInfo.xml", b.COMICINFO), ("Issue 1/p1.jpg", b.JPEG), ("a.txt", b"")],
+            id="comicinfo-in-a-folder",
+        ),
+    ],
+)
+def test_comic_quirks_are_still_comics(tmp_path: Path, entries: list[tuple[str, bytes]]) -> None:
+    path = b.write(tmp_path, "comic.cbz", b.zip_bytes(entries))
+    with path.open("rb") as fh:
+        assert detect(fh) == Format.CBZ
+
+
+def test_a_zip_of_audio_with_a_cover_is_neither(tmp_path: Path) -> None:
+    entries = [(f"{n:02}.mp3", b.mp3()) for n in range(4)] + [("cover.jpg", b.JPEG)]
+    entries.append(("metadata.opf", b.OPF3.encode()))
+    path = b.write(tmp_path, "book.zip", b.zip_bytes(entries))
+    with path.open("rb") as fh:
+        assert detect(fh) == Format.UNKNOWN
+        assert describe(fh) == (
+            "a zip file with no EPUB container (META-INF/container.xml) and no comic pages"
+        )
+    text = b.write(tmp_path, "notes.txt", b"just words")
+    with text.open("rb") as fh:
+        assert describe(fh) is None
