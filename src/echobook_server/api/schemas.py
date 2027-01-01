@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -107,3 +108,54 @@ class SessionOut(BaseModel):
     device_name: str
     last_refreshed_at: datetime
     expires_at: datetime
+
+
+class OrgOut(BaseModel):
+    id: uuid.UUID
+    slug: str
+    name: str
+    require_mfa: bool
+    my_role: str | None  # None when a server admin looks at an organization they aren't in
+    created_at: datetime
+
+
+class NewOrg(BaseModel):
+    name: str = Field(max_length=128)
+    slug: str = Field(max_length=64)
+
+
+class OrgPatch(BaseModel):
+    name: str | None = Field(default=None, max_length=128)
+    require_mfa: bool | None = None
+
+
+class MemberOut(BaseModel):
+    user_id: uuid.UUID
+    username: str
+    display_name: str
+    role: str
+
+
+class NewMember(BaseModel):
+    username: str = Field(max_length=64)
+    role: Literal["owner", "admin", "member"] = "member"
+
+
+class RoleChange(BaseModel):
+    role: Literal["owner", "admin", "member"]
+
+
+class GroupOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    member_count: int
+
+
+class GroupIn(BaseModel):
+    name: str = Field(max_length=128)
+
+
+class GroupMemberOut(BaseModel):
+    user_id: uuid.UUID
+    username: str
+    display_name: str

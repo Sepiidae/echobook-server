@@ -1,6 +1,18 @@
 """All tables. Import every model module here so Alembic and backups see the full schema."""
 
+from .org import Group, GroupMember, Organization, OrgMember, OrgRole
 from .server import ServerSetting
 from .user import Credential, CredentialKind, RefreshToken, User
 
-__all__ = ["Credential", "CredentialKind", "RefreshToken", "ServerSetting", "User"]
+__all__ = [
+    "Credential",
+    "CredentialKind",
+    "Group",
+    "GroupMember",
+    "OrgMember",
+    "OrgRole",
+    "Organization",
+    "RefreshToken",
+    "ServerSetting",
+    "User",
+]
