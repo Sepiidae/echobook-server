@@ -29,13 +29,14 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           enable-cache: true
+      # ffmpeg for the audiobook (TTS) assembly tests; bsdtar for the CBR/CB7 tests.
+      - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg libarchive-tools
       - run: uv sync --locked
-      - name: Archive tool for the CBR/CB7 tests (bsdtar)
-        run: sudo apt-get update -q && sudo apt-get install -y -q libarchive-tools
       - run: uv run ruff check
       - run: uv run ruff format --check
       - run: uv run mypy
       - run: uv run pytest -q
+        env: { ECHOBOOK_TEST_REQUIRE_FFMPEG: "1" }
       - name: Release announcement renders
         run: python3 packaging/wordpress/announce.py v0.0.0 --product "EchoBook Server" --slug "echobook-server" --blurb test --dry-run > /dev/null
       - name: Migrations match the models
