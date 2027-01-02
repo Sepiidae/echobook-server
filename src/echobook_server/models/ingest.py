@@ -41,7 +41,8 @@ ACTIVE = frozenset(
 class IngestSource(StrEnum):
     UPLOAD = "upload"
     CATALOG = "catalog"  # downloaded from a public-domain catalog by a job
-    # Later: import, tts
+    IMPORT = "import"  # from another library server (echobook_server.imports)
+    # Later: tts
 
 
 class IngestItem(IdMixin, TimestampMixin, Base):

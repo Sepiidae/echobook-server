@@ -34,6 +34,7 @@ from echobook_server.backup.sections import (
     with_dependencies,
 )
 from echobook_server.db import Base, make_engine, make_sessionmaker
+from echobook_server.imports.connections import IMPORT_SECRETS_PURPOSE
 from echobook_server.models import Credential, ServerSetting, StorageLocation, TtsProvider
 from echobook_server.services.auth import (
     SIGNING_KEY_SETTING,
@@ -113,6 +114,7 @@ def test_every_sealed_purpose_is_known_to_the_rekey() -> None:
     known["SECRETS_PURPOSE"] = SECRETS_PURPOSE
     known["PATRON_PURPOSE"] = PATRON_PURPOSE
     known["API_KEY_PURPOSE"] = API_KEY_PURPOSE
+    known["IMPORT_SECRETS_PURPOSE"] = IMPORT_SECRETS_PURPOSE
     assert used, "the pattern no longer finds seal() calls"
     assert used <= set(known), f"add these to SEALED_FIELDS in backup/keys.py: {used - set(known)}"
     assert set(known.values()) == keys.PURPOSES
@@ -216,7 +218,7 @@ def test_secrets_stay_sealed_and_a_wrong_key_is_refused(database_url: str, tmp_p
         result = await restore(
             engine, database_url, out, key(1), backup_dir=tmp_path, old_box=key(0)
         )
-        assert result.resealed == 4
+        assert result.resealed == 5
         async with make_sessionmaker(engine)() as session:
             totp = await session.scalar(select(Credential).where(Credential.kind == "totp"))
             assert totp is not None

@@ -20,10 +20,13 @@ from typing import Any, Protocol
 import httpx
 
 from .. import __version__
+from ..netguard import BlockedAddress, guarded_client
 from .models import CatalogError, RateLimited, ResponseTooLarge, UnsafeURL
 
 USER_AGENT = f"EchoBook/{__version__} (+https://github.com/Sepiidae/echobook)"
 DEFAULT_MAX_RESPONSE_BYTES = 8 * 1024 * 1024
+DEFAULT_DEADLINE = 300.0  # a whole API request or page
+DEFAULT_DOWNLOAD_DEADLINE = 4 * 3600.0  # a whole file
 MAX_REDIRECTS = 5
 RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
@@ -71,10 +74,13 @@ class Fetched:
     body: bytes
 
 
-def check_url(url: str | httpx.URL, allowed_hosts: Iterable[str] | None = None) -> httpx.URL:
+def check_url(
+    url: str | httpx.URL, allowed_hosts: Iterable[str] | None = None, *, exact: bool = False
+) -> httpx.URL:
     """Accept only absolute http(s) URLs without credentials, optionally on listed hosts.
 
-    A listed host also allows its subdomains (`archive.org` allows `ia800.us.archive.org`).
+    A listed host also allows its subdomains (`archive.org` allows `ia800.us.archive.org`),
+    unless `exact`: then only the host itself (an import source's own server).
     """
     try:
         parsed = httpx.URL(url)
@@ -86,7 +92,7 @@ def check_url(url: str | httpx.URL, allowed_hosts: Iterable[str] | None = None) 
         raise UnsafeURL("URLs with embedded credentials are refused")
     if allowed_hosts is not None:
         host = parsed.host.lower()
-        if not any(host == h or host.endswith("." + h) for h in allowed_hosts):
+        if not any(host == h or (not exact and host.endswith("." + h)) for h in allowed_hosts):
             raise UnsafeURL(f"host {host!r} is not one this catalog downloads from")
     return parsed
 
@@ -121,10 +127,18 @@ class CatalogHttp:
         backoff: float = 1.0,
         max_retry_after: float = 60.0,
         timeout: float = 30.0,
+        deadline: float = DEFAULT_DEADLINE,
+        download_deadline: float = DEFAULT_DOWNLOAD_DEADLINE,
+        allow_private: bool = True,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        self._client = client or httpx.AsyncClient(timeout=timeout)
+        # Connections only to addresses the policy allows (netguard), checked at connect time.
+        self._client = client or guarded_client(allow_private, timeout=timeout)
+        # Whole-request limits, retries and reading included, so a server that drips bytes
+        # can't hold a worker: `timeout` alone only bounds each read.
+        self.deadline = deadline
+        self.download_deadline = download_deadline
         self._owns_client = client is None
         self.cache = cache
         self._min_interval = min_interval
@@ -174,15 +188,56 @@ class CatalogHttp:
         json: Any = None,
         data: Mapping[str, str] | None = None,
         private_headers: Iterable[str] = (),
+        deadline: float | None = None,
+        exact_hosts: bool = False,
     ) -> AsyncIterator[httpx.Response]:
         """Send a request (GET by default), following redirects and retrying; yield the open final
         response.
 
         `Authorization`, and any header named in `private_headers` (API keys), is sent only to the
         first request's host. A request other than GET is never redirected: it raises instead.
+        Everything, including what the caller reads from the response, must finish within
+        `deadline` seconds (default `self.deadline`), else CatalogError. With `exact_hosts`,
+        redirects may not go to subdomains of the allowed hosts.
         """
+        limit = self.deadline if deadline is None else deadline
+        try:
+            async with asyncio.timeout(limit):
+                async with self._stream(
+                    url,
+                    params=params,
+                    headers=headers,
+                    allowed_hosts=allowed_hosts,
+                    timeout=timeout,
+                    method=method,
+                    json=json,
+                    data=data,
+                    private_headers=private_headers,
+                    exact_hosts=exact_hosts,
+                ) as response:
+                    yield response
+        except TimeoutError:
+            raise CatalogError(
+                f"{httpx.URL(url).host}: took longer than {limit:g} seconds"
+            ) from None
+
+    @asynccontextmanager
+    async def _stream(
+        self,
+        url: str,
+        *,
+        params: Mapping[str, str | int] | None,
+        headers: Mapping[str, str] | None,
+        allowed_hosts: Iterable[str] | None,
+        timeout: float | None,
+        method: str,
+        json: Any,
+        data: Mapping[str, str] | None,
+        private_headers: Iterable[str],
+        exact_hosts: bool,
+    ) -> AsyncIterator[httpx.Response]:
         hosts = None if allowed_hosts is None else tuple(h.lower() for h in allowed_hosts)
-        target = check_url(url, hosts)
+        target = check_url(url, hosts, exact=exact_hosts)
         if params:
             target = target.copy_merge_params(dict(params))
         first_host = target.host
@@ -205,6 +260,8 @@ class CatalogHttp:
             )
             try:
                 response = await self._client.send(request, stream=True, follow_redirects=False)
+            except BlockedAddress as exc:
+                raise UnsafeURL(str(exc)) from None
             except httpx.TransportError as exc:
                 attempt += 1
                 if attempt >= self._max_attempts:
@@ -219,7 +276,7 @@ class CatalogHttp:
                 redirects += 1
                 if not location or redirects > MAX_REDIRECTS:
                     raise CatalogError(f"{target.host}: too many or empty redirects")
-                target = check_url(target.join(location), hosts)
+                target = check_url(target.join(location), hosts, exact=exact_hosts)
                 continue
             if response.status_code in RETRY_STATUSES:
                 wait = _retry_after(response.headers.get("Retry-After"))
@@ -255,6 +312,7 @@ class CatalogHttp:
         max_bytes: int | None = None,
         ok_statuses: Iterable[int] = (200,),
         timeout: float | None = None,
+        deadline: float | None = None,
     ) -> Fetched:
         """Fetch a whole (capped) response. Statuses outside `ok_statuses` raise CatalogError.
 
@@ -269,7 +327,12 @@ class CatalogHttp:
                 content_type, _, body = cached.partition(b"\n")
                 return Fetched(url, 200, content_type.decode("latin-1"), body)
         async with self.stream(
-            url, params=params, headers=headers, allowed_hosts=allowed_hosts, timeout=timeout
+            url,
+            params=params,
+            headers=headers,
+            allowed_hosts=allowed_hosts,
+            timeout=timeout,
+            deadline=deadline,
         ) as response:
             if response.status_code not in set(ok_statuses):
                 raise CatalogError(f"{response.url.host} answered {response.status_code}")

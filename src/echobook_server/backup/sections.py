@@ -46,6 +46,10 @@ TABLE_SECTIONS: dict[str, Section] = {
     "reading_progress": Section.LIBRARY,
     "bookmark": Section.LIBRARY,
     "sync_map": Section.LIBRARY,
+    # Import connections (credentials stay sealed), what each source book became, and progress.
+    "import_connection": Section.LIBRARY,
+    "import_record": Section.LIBRARY,
+    "import_progress": Section.LIBRARY,
     # Uploads in progress and their history: work state like the job queue (an item points at its
     # job), and unfinished ones need staged bytes that live outside the database.
     "ingest_item": Section.JOBS,

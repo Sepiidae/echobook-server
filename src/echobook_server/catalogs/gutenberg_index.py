@@ -166,6 +166,7 @@ class GutenbergIndex:
             allowed_hosts=self.allowed_hosts,
             max_bytes=self.max_download_bytes,
             timeout=120.0,
+            deadline=self.http.download_deadline,  # tens of megabytes, not a page
         )
         records = await asyncio.to_thread(parse_catalog, fetched.body, self.max_catalog_bytes)
         if self.cache_path is not None:

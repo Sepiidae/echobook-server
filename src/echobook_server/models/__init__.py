@@ -12,6 +12,7 @@ from .book import (
     Series,
     name_key,
 )
+from .imports import ImportConnection, ImportProgress, ImportRecord
 from .ingest import ACTIVE, IngestFile, IngestItem, IngestSource, IngestStatus
 from .job import FINISHED, Job, JobControl, JobStatus, JobTask, TaskStatus
 from .org import Group, GroupMember, Organization, OrgMember, OrgRole
@@ -38,6 +39,9 @@ __all__ = [
     "CredentialKind",
     "Group",
     "GroupMember",
+    "ImportConnection",
+    "ImportProgress",
+    "ImportRecord",
     "IngestFile",
     "IngestItem",
     "IngestSource",

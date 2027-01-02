@@ -151,6 +151,7 @@ async def _worker(settings: Settings, slots: int | None) -> int:
     from . import migrate
     from .catalogs import CatalogHttp, MemoryCache
     from .db import make_engine, make_sessionmaker
+    from .imports import sync as _import_jobs  # noqa: F401 - registers the import job kind
     from .ingest import catalog as _catalog_jobs  # noqa: F401 - registers the catalog job kinds
     from .ingest import jobs as _ingest_jobs  # noqa: F401 - registers the ingest job kinds
     from .jobs import Worker, default_registry

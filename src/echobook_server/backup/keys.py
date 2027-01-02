@@ -17,6 +17,7 @@ from typing import Any
 
 from cryptography.exceptions import InvalidTag
 
+from ..imports.connections import IMPORT_SECRETS_PURPOSE
 from ..security.crypto import PREFIX, SecretBox
 from ..services.auth import SIGNING_KEY_SETTING, SIGNING_PURPOSE, TOTP_PURPOSE
 from ..services.catalogs import PATRON_KEY, PATRON_PURPOSE
@@ -41,6 +42,7 @@ class SealedField:
 SEALED_FIELDS: tuple[SealedField, ...] = (
     SealedField("storage_location", "secrets_sealed", SECRETS_PURPOSE),
     SealedField("tts_provider", "api_key_sealed", TTS_KEY_PURPOSE),
+    SealedField("import_connection", "secrets_sealed", IMPORT_SECRETS_PURPOSE),
     SealedField("credential", "secret", TOTP_PURPOSE, when=lambda row: row["kind"] == "totp"),
     SealedField(
         "server_setting",

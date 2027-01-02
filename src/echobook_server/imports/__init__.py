@@ -1,9 +1,10 @@
-"""Readers for importing from other library servers (ARCHITECTURE.md §2.11).
+"""Importing from other library servers (ARCHITECTURE.md §2.11).
 
-A library only: no tables or routes. The job queue runs an `ImportSource` as an import job, and
-ingest writes what it yields. Every source reads and never writes; listings stream page by page;
-credentials are `Secret`s that never reach a log, a repr or an error; paths and URLs from a
-source are checked before use.
+The readers (`ImportSource` and one per server) only read: they never write to the server they
+import from, listings stream page by page, credentials are `Secret`s that never reach a log, a
+repr or an error, and paths and URLs from a source are checked before use. `connections` saves
+and opens them (credentials sealed), `mapping` turns their records into ingest proposals, and
+`sync` is the `import.sync` job that feeds ingest. The routes are in `api.imports`.
 """
 
 from .audiobookshelf import AudiobookshelfSource
