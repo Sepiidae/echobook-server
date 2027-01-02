@@ -29,6 +29,7 @@ from ..models import (
     BookStatus,
     IngestFile,
     IngestItem,
+    IngestSource,
     IngestStatus,
     Job,
     JobStatus,
@@ -213,7 +214,8 @@ async def _writable_item(
 
 async def _own_upload(session: AsyncSession, user: User, item_id: uuid.UUID) -> IngestItem:
     item, _ = await _writable_item(session, user, item_id)
-    if item.uploader_id != user.id:
+    # Catalog items get their bytes from a job, never from chunks.
+    if item.uploader_id != user.id or item.source != IngestSource.UPLOAD:
         raise NotFound()
     return item
 

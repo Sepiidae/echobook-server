@@ -69,6 +69,12 @@ class Settings(BaseSettings):
     ingest_cleanup_seconds: float = Field(default=3600, gt=0)
     # Formats accepted, recognised by their content (metadata.Format names). Empty: all of them.
     ingest_formats: list[str] = Field(default_factory=list)
+    # Public-domain catalogs (admins turn each on or off: /api/v1/catalogs/settings). The least
+    # time between two requests to one catalog host, to stay polite.
+    catalog_request_interval_seconds: float = Field(default=0.25, ge=0)
+    # How often Project Gutenberg's offline catalog is downloaded again (0: only when an admin
+    # asks). It is kept in <data_dir>/catalogs; with several replicas, share the data directory.
+    catalog_index_refresh_hours: float = Field(default=24, ge=0)
 
     def resolved_staging_dir(self) -> Path:
         return self.staging_dir or self.data_dir / "staging"

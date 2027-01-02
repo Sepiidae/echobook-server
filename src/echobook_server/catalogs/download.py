@@ -11,7 +11,7 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
 
 from .http import CatalogHttp, declared_length
-from .models import CatalogError, ResponseTooLarge
+from .models import CatalogError, NotFound, ResponseTooLarge
 
 Writer = Callable[[bytes], Awaitable[None]]
 
@@ -75,6 +75,8 @@ async def download(
         headers={**(headers or {}), "Accept-Encoding": "identity"},
         private_headers=private_headers,
     ) as response:
+        if response.status_code in (404, 410):
+            raise NotFound(f"{response.url.host} answered {response.status_code}")
         if response.status_code != 200:
             raise CatalogError(f"{response.url.host} answered {response.status_code}")
         declared = declared_length(response)

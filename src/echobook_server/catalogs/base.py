@@ -22,6 +22,8 @@ class Catalog(ABC):
     homepage: str
     download_hosts: tuple[str, ...]
     """Hosts (and their subdomains) that acquisitions may point at. Others are dropped."""
+    browsable: bool = False
+    """Whether `browse` lists anything (newest books, say) before anyone searches."""
 
     def __init__(self, http: CatalogHttp) -> None:
         self.http = http
@@ -29,6 +31,10 @@ class Catalog(ABC):
     @abstractmethod
     async def search(self, query: str, page: int = 1) -> SearchPage:
         """Books matching `query`; `page` counts from 1."""
+
+    async def browse(self, page: int = 1) -> SearchPage:
+        """Books to show before anyone searches; nothing unless the catalog has such a list."""
+        return SearchPage((), check_page(page), False)
 
     @abstractmethod
     async def get(self, id: str) -> CatalogEntry:

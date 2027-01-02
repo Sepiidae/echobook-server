@@ -13,6 +13,7 @@ from sqlalchemy import text
 from . import __version__, dlna, migrate
 from .api import auth as auth_api
 from .api import backups as backups_api
+from .api import catalogs as catalogs_api
 from .api import ingest as ingest_api
 from .api import jobs as jobs_api
 from .api import library as library_api
@@ -22,11 +23,14 @@ from .api import repos as repos_api
 from .api import storage as storage_api
 from .api import users as users_api
 from .backup import service as backup_service
+from .catalogs import CatalogHttp, MemoryCache
 from .config import Settings
 from .db import make_engine, make_sessionmaker
+from .ingest import catalog as catalog_jobs  # registers the catalog job kinds
 from .ingest import jobs as ingest_jobs  # registers the ingest job kinds
 from .jobs import Registry, Worker, default_registry
 from .security.crypto import SecretBox, load_master_key
+from .services import catalogs as catalog_service
 from .services.auth import load_issuer
 from .services.dlna import LibraryProvider
 
@@ -53,7 +57,12 @@ class Meta(BaseModel):
     min_client: MinClient
 
 
-def create_app(settings: Settings | None = None, registry: Registry | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    registry: Registry | None = None,
+    catalog_http: CatalogHttp | None = None,
+) -> FastAPI:
+    """`catalog_http` replaces the client catalogs use (tests pass one that never goes out)."""
     settings = settings or Settings()
     registry = registry or default_registry
 
@@ -69,6 +78,13 @@ def create_app(settings: Settings | None = None, registry: Registry | None = Non
         master_key = load_master_key(secret, settings.data_dir)
         box = SecretBox(master_key)
         maker = make_sessionmaker(engine)
+        http = catalog_http or CatalogHttp(
+            cache=MemoryCache(max_entries=512),
+            min_interval=settings.catalog_request_interval_seconds,
+        )
+        app.state.catalogs = catalog_service.Catalogs(
+            http, settings.data_dir, catalog_service.cover_key(master_key)
+        )
         app.state.engine = engine
         app.state.sessionmaker = maker
         app.state.box = box
@@ -76,6 +92,7 @@ def create_app(settings: Settings | None = None, registry: Registry | None = Non
         app.state.worker = None
         app.state.backup_scheduler = None
         cleanup = None
+        refresh = None
         if await migrate.current_revision(engine) == migrate.head_revision():
             async with maker() as session:
                 app.state.issuer = await load_issuer(session, box)
@@ -87,7 +104,11 @@ def create_app(settings: Settings | None = None, registry: Registry | None = Non
                     lease_seconds=settings.job_lease_seconds,
                     poll_seconds=settings.job_poll_seconds,
                     limits=settings.job_limits,
-                    resources={"settings": settings, "box": box},
+                    resources={
+                        "settings": settings,
+                        "box": box,
+                        "catalogs": app.state.catalogs,
+                    },
                 )
                 app.state.worker.start()
             app.state.backup_scheduler = backup_service.Scheduler(
@@ -97,22 +118,30 @@ def create_app(settings: Settings | None = None, registry: Registry | None = Non
             cleanup = asyncio.create_task(
                 ingest_jobs.cleanup_loop(maker, settings.ingest_cleanup_seconds)
             )
+            if settings.catalog_index_refresh_hours > 0:
+                hours = settings.catalog_index_refresh_hours
+                refresh = asyncio.create_task(
+                    catalog_jobs.refresh_loop(maker, box, hours, min(3600.0, hours * 3600))
+                )
         # Setting-gated: off unless ECHOBOOK_DLNA_ENABLED; each repo opts in too.
         app.state.dlna_provider = LibraryProvider(settings, maker, box)
         app.state.dlna = await dlna.start_if_enabled(settings, master_key, app.state.dlna_provider)
         try:
             yield
         finally:
-            if cleanup is not None:
-                cleanup.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await cleanup
+            for loop in (cleanup, refresh):
+                if loop is not None:
+                    loop.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await loop
             if app.state.dlna is not None:
                 await app.state.dlna.stop()
             if app.state.backup_scheduler is not None:
                 await app.state.backup_scheduler.stop()
             if app.state.worker is not None:
                 await app.state.worker.stop()
+            if catalog_http is None:
+                await http.aclose()
             await engine.dispose()
 
     app = FastAPI(
@@ -164,6 +193,7 @@ def create_app(settings: Settings | None = None, registry: Registry | None = Non
         jobs_api.router,
         backups_api.router,
         ingest_api.router,
+        catalogs_api.router,
         library_api.router,
     ):
         app.include_router(router)

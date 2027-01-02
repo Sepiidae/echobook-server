@@ -4,16 +4,24 @@ Gutenberg publishes its whole catalog for machines as `pg_catalog.csv.gz` (publi
 5 MB compressed, 20 MB as CSV; https://www.gutenberg.org/cache/epub/feeds/), and its robot policy
 points automated users there instead of at the website. The index downloads it from a mirror at
 most once per `ttl`, keeps one compact string per book, and searches those.
+
+With `cache_path`, the downloaded catalog is also kept on disk (the server keeps it in its data
+directory), so a restart doesn't download it again and every process that shares the directory
+sees the same copy. Then only `refresh` downloads it (the server runs that as a periodic job);
+searches read the file, and read it again when it changes.
 """
 
 import asyncio
+import contextlib
 import csv
 import io
+import os
 import re
 import time
 import zlib
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 from .http import CatalogHttp
 from .models import CatalogError, ResponseTooLarge
@@ -112,8 +120,11 @@ class GutenbergIndex:
         max_download_bytes: int = 32 * 1024 * 1024,
         max_catalog_bytes: int = 128 * 1024 * 1024,
         clock: Callable[[], float] = time.monotonic,
+        cache_path: Path | None = None,
     ) -> None:
         self.http = http
+        self.cache_path = cache_path
+        self._loaded_mtime: int | None = None
         self.url = url
         self.allowed_hosts = allowed_hosts
         self.ttl = ttl
@@ -124,22 +135,54 @@ class GutenbergIndex:
         self._loaded_at = 0.0
         self._lock = asyncio.Lock()
 
+    def _cached_mtime(self) -> int | None:
+        if self.cache_path is None:
+            return None
+        try:
+            return self.cache_path.stat().st_mtime_ns
+        except OSError:
+            return None
+
     async def _load(self) -> list[str]:
         async with self._lock:
+            mtime = await asyncio.to_thread(self._cached_mtime)
+            if mtime is not None:
+                if self._records is not None and mtime == self._loaded_mtime:
+                    return self._records
+                assert self.cache_path is not None
+                data = await asyncio.to_thread(self.cache_path.read_bytes)
+                self._records = await asyncio.to_thread(parse_catalog, data, self.max_catalog_bytes)
+                self._loaded_mtime = mtime
+                self._loaded_at = self._clock()
+                return self._records
             fresh = self._records is not None and self._clock() - self._loaded_at < self.ttl
             if self._records is not None and fresh:
                 return self._records
-            fetched = await self.http.get(
-                self.url,
-                allowed_hosts=self.allowed_hosts,
-                max_bytes=self.max_download_bytes,
-                timeout=120.0,
-            )
-            self._records = await asyncio.to_thread(
-                parse_catalog, fetched.body, self.max_catalog_bytes
-            )
-            self._loaded_at = self._clock()
-            return self._records
+            return await self._download()
+
+    async def _download(self) -> list[str]:
+        fetched = await self.http.get(
+            self.url,
+            allowed_hosts=self.allowed_hosts,
+            max_bytes=self.max_download_bytes,
+            timeout=120.0,
+        )
+        records = await asyncio.to_thread(parse_catalog, fetched.body, self.max_catalog_bytes)
+        if self.cache_path is not None:
+            self._loaded_mtime = await asyncio.to_thread(_save, self.cache_path, fetched.body)
+        self._records = records
+        self._loaded_at = self._clock()
+        return records
+
+    async def refresh(self) -> int:
+        """Download the catalog now (keeping it on disk with `cache_path`); the number of books.
+        A download that fails or can't be read leaves the copy in use as it was."""
+        async with self._lock:
+            return len(await self._download())
+
+    async def loaded(self) -> bool:
+        """Whether a copy is in memory or on disk (so a search won't wait for a download)."""
+        return self._records is not None or await asyncio.to_thread(self._cached_mtime) is not None
 
     async def search(self, query: str, page: int, page_size: int) -> tuple[list[IndexedBook], int]:
         """Books whose title, authors or subjects contain every word; title matches first."""
@@ -161,3 +204,24 @@ class GutenbergIndex:
         matches = await asyncio.to_thread(scan)
         start = (page - 1) * page_size
         return [_book(r) for r in matches[start : start + page_size]], len(matches)
+
+    async def newest(self, page: int, page_size: int) -> tuple[list[IndexedBook], int]:
+        """Books by ebook number, highest (the most recently added) first."""
+        records = await self._load()
+        end = len(records) - (page - 1) * page_size
+        start = max(0, end - page_size)
+        chosen = records[start:end] if end > 0 else []
+        return [_book(r) for r in reversed(chosen)], len(records)
+
+
+def _save(path: Path, data: bytes) -> int:
+    """Replace the file at once (never half-written, even for another process); its mtime."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        temporary.write_bytes(data)
+        os.replace(temporary, path)
+    finally:
+        with contextlib.suppress(OSError):
+            temporary.unlink()
+    return path.stat().st_mtime_ns
