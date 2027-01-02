@@ -23,6 +23,7 @@ from .api import orgs as orgs_api
 from .api import reading as reading_api
 from .api import repos as repos_api
 from .api import storage as storage_api
+from .api import tts as tts_api
 from .api import users as users_api
 from .backup import service as backup_service
 from .catalogs import CatalogHttp, MemoryCache
@@ -35,6 +36,7 @@ from .security.crypto import SecretBox, load_master_key
 from .services import catalogs as catalog_service
 from .services.auth import load_issuer
 from .services.dlna import LibraryProvider
+from .tts import jobs as tts_jobs  # registers the audiobook job kind
 
 API_VERSION_MIN = 1
 API_VERSION_MAX = 1
@@ -95,6 +97,7 @@ def create_app(
         app.state.backup_scheduler = None
         cleanup = None
         refresh = None
+        sweeper = None
         if await migrate.current_revision(engine) == migrate.head_revision():
             async with maker() as session:
                 app.state.issuer = await load_issuer(session, box)
@@ -125,13 +128,16 @@ def create_app(
                 refresh = asyncio.create_task(
                     catalog_jobs.refresh_loop(maker, box, hours, min(3600.0, hours * 3600))
                 )
+            sweeper = asyncio.create_task(
+                tts_jobs.sweep_loop(maker, settings, settings.tts_sweep_seconds)
+            )
         # Setting-gated: off unless ECHOBOOK_DLNA_ENABLED; each repo opts in too.
         app.state.dlna_provider = LibraryProvider(settings, maker, box)
         app.state.dlna = await dlna.start_if_enabled(settings, master_key, app.state.dlna_provider)
         try:
             yield
         finally:
-            for loop in (cleanup, refresh):
+            for loop in (cleanup, refresh, sweeper):
                 if loop is not None:
                     loop.cancel()
                     with contextlib.suppress(asyncio.CancelledError):
@@ -200,6 +206,7 @@ def create_app(
         reading_api.router,
         opds_api.api_router,
         opds_api.router,
+        tts_api.router,
     ):
         app.include_router(router)
     return app

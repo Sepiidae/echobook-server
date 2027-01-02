@@ -53,6 +53,8 @@ TABLE_SECTIONS: dict[str, Section] = {
     "job": Section.JOBS,
     "job_task": Section.JOBS,
     "server_setting": Section.SETTINGS,
+    "tts_provider": Section.SETTINGS,  # sealed API keys
+    "tts_preference": Section.USERS,
 }
 
 
