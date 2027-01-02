@@ -14,6 +14,7 @@ Uploading is resumable and chunked, simple enough for any HTTP client:
    /api/v1/jobs) and the item moves to `needs_review`.
 5. Review: `PUT .../proposal` to edit, `POST .../approve` (optionally onto an existing book) or
    `POST .../reject`. Approving queues the organise job, which files the book into the library.
+   `POST /api/v1/ingest/approve` and `/reject` with `{"ids": [...]}` review many at once.
 
 Items are visible to everyone who may write to their repo; only the uploader sends the bytes.
 """
@@ -34,11 +35,16 @@ from .errors import service_errors
 from .files import base_headers, not_modified
 from .schemas import (
     Approval,
+    BulkApproval,
+    BulkItemResult,
+    BulkOutcome,
+    BulkRejection,
     DuplicateOut,
     IngestFileOut,
     IngestItemDetail,
     IngestItemOut,
     IngestPage,
+    IngestSort,
     IngestStatusName,
     NewUpload,
 )
@@ -75,7 +81,7 @@ def _file_out(row: IngestFile) -> IngestFileOut:
     )
 
 
-def _item_out(item: IngestItem, received: int) -> IngestItemOut:
+def _item_out(item: IngestItem, received: int, formats: list[str] | None = None) -> IngestItemOut:
     return IngestItemOut(
         id=item.id,
         repo_id=item.repo_id,
@@ -95,6 +101,8 @@ def _item_out(item: IngestItem, received: int) -> IngestItemOut:
         error=item.error,
         created_at=item.created_at,
         updated_at=item.updated_at,
+        formats=formats or [],
+        has_duplicates=bool(item.duplicates),
     )
 
 
@@ -112,7 +120,8 @@ async def _received(session: Session, item_ids: list[uuid.UUID]) -> dict[uuid.UU
 async def _detail(request: Request, session: Session, item: IngestItem) -> IngestItemDetail:
     files = await ingest.files_of(session, item.id)
     shown = [f for f in files if f.role != "archive"] or files
-    base = _item_out(item, sum(f.received for f in shown))
+    formats = sorted({f.format for f in files if f.role == "book" and f.format})
+    base = _item_out(item, sum(f.received for f in shown), formats)
     return IngestItemDetail(
         **base.model_dump(),
         files=[_file_out(f) for f in files],
@@ -148,13 +157,64 @@ async def list_items(
     status_: Annotated[IngestStatusName | None, Query(alias="status")] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
+    sort: IngestSort = "created",
 ) -> IngestPage:
-    """Items in repos you may write to, oldest first. `status=needs_review` is the review
-    queue."""
+    """Items in repos you may write to, oldest first unless `sort` says otherwise (`-` for
+    descending; items not yet identified come last when sorting by `confidence`).
+    `status=needs_review` is the review queue; page with `limit` and `offset`."""
     async with service_errors(session):
-        items, total = await ingest.list_items(session, user, repo_id, status_, limit, offset)
-    received = await _received(session, [i.id for i in items])
-    return IngestPage(items=[_item_out(i, received.get(i.id, 0)) for i in items], total=total)
+        items, total = await ingest.list_items(session, user, repo_id, status_, limit, offset, sort)
+    ids = [i.id for i in items]
+    received = await _received(session, ids)
+    formats = await ingest.formats_of(session, ids)
+    return IngestPage(
+        items=[_item_out(i, received.get(i.id, 0), formats.get(i.id)) for i in items],
+        total=total,
+    )
+
+
+def _bulk_out(results: list[ingest.BulkResult]) -> BulkOutcome:
+    counts = {"ok": 0, "conflict": 0, "not_found": 0, "skipped": 0, "error": 0}
+    for r in results:
+        counts[r.outcome] += 1
+    return BulkOutcome(
+        results=[
+            BulkItemResult(
+                id=r.id,
+                outcome=r.outcome,  # type: ignore[arg-type]
+                detail=r.detail,
+                status=r.status,  # type: ignore[arg-type]
+                job_id=r.job_id,
+            )
+            for r in results
+        ],
+        **counts,
+    )
+
+
+@router.post("/approve")
+async def bulk_approve(
+    body: BulkApproval, request: Request, user: CurrentUser, session: Session
+) -> BulkOutcome:
+    """Approve up to 500 items waiting for review, each with its current proposal. Each item is
+    handled on its own, as `POST /{id}/approve` would (one approval wins a race), and reported in
+    `results`. Items with possible duplicates are skipped unless `include_duplicates`. Their
+    organise jobs queue as usual and run a few at a time."""
+    async with service_errors(session):
+        results = await ingest.bulk_approve(session, user, body.ids, body.include_duplicates)
+    if any(r.job_id is not None for r in results):
+        _wake(request)
+    return _bulk_out(results)
+
+
+@router.post("/reject")
+async def bulk_reject(
+    body: BulkRejection, request: Request, user: CurrentUser, session: Session, box: Box
+) -> BulkOutcome:
+    """Reject up to 500 items, each as `POST /{id}/reject` would, reported in `results`."""
+    async with service_errors(session):
+        results = await ingest.bulk_reject(session, _settings(request), box, user, body.ids)
+    return _bulk_out(results)
 
 
 @router.get("/{item_id}")

@@ -414,6 +414,8 @@ class IngestItemOut(BaseModel):
     error: str
     created_at: datetime
     updated_at: datetime
+    formats: list[str] = []  # of its book files, once identified: epub, mp3, ...
+    has_duplicates: bool = False  # duplicates is not empty: bulk approval skips it by default
 
 
 class IngestItemDetail(IngestItemOut):
@@ -432,6 +434,37 @@ class IngestPage(BaseModel):
 class Approval(BaseModel):
     proposed: BookMetadata | None = None  # a last edit, saved with the approval
     book_id: uuid.UUID | None = None  # add the files to this existing book instead
+
+
+IngestSort = Literal["created", "-created", "confidence", "-confidence", "name", "-name"]
+
+
+class BulkApproval(BaseModel):
+    ids: list[uuid.UUID] = Field(min_length=1, max_length=500)
+    include_duplicates: bool = False  # else items with possible duplicates are skipped
+
+
+class BulkRejection(BaseModel):
+    ids: list[uuid.UUID] = Field(min_length=1, max_length=500)
+
+
+class BulkItemResult(BaseModel):
+    id: uuid.UUID
+    # ok; conflict (already handled, or its status changed); not_found (or not yours to
+    # review); skipped (possible duplicates); error (see detail).
+    outcome: Literal["ok", "conflict", "not_found", "skipped", "error"]
+    detail: str
+    status: IngestStatusName | None  # the item's status afterwards, when known
+    job_id: uuid.UUID | None  # an approval's organise job, to follow on /api/v1/jobs
+
+
+class BulkOutcome(BaseModel):
+    results: list[BulkItemResult]  # one per distinct id, in the order sent
+    ok: int
+    conflict: int
+    not_found: int
+    skipped: int
+    error: int
 
 
 # -- library -----------------------------------------------------------------------------------
