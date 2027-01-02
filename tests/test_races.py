@@ -22,17 +22,20 @@ from echobook_server.ingest import staging
 from echobook_server.jobs import JobContext, Registry, Worker
 from echobook_server.library.metadata import BookMetadata
 from echobook_server.models import (
+    Book,
+    Bookmark,
     IngestItem,
     IngestStatus,
     Job,
     JobStatus,
+    ReadingProgress,
     StorageKind,
     StorageLocation,
     User,
 )
 from echobook_server.security.crypto import SecretBox
 from echobook_server.security.tokens import TokenIssuer
-from echobook_server.services import auth, ingest, jobs, repos
+from echobook_server.services import auth, ingest, jobs, reading, repos
 from echobook_server.services.auth import Conflict
 
 PASSWORD = "correct horse battery"
@@ -507,3 +510,97 @@ def test_bulk_approval_racing_a_single_review_has_one_winner(
             assert status == "approved" and organise == 1
         else:
             assert status == "rejected" and organise == 0
+
+
+async def _book(maker: async_sessionmaker[AsyncSession], repo_id: uuid.UUID) -> uuid.UUID:
+    async with maker() as session:
+        book = Book(
+            repo_id=repo_id, folder="A/B", status="ready", title="A Book", sort_title="a book"
+        )
+        session.add(book)
+        await session.commit()
+        return book.id
+
+
+async def _save(
+    maker: async_sessionmaker[AsyncSession],
+    uid: uuid.UUID,
+    book_id: uuid.UUID,
+    percent: float,
+    base: Any,
+) -> str:
+    async with maker() as session:
+        user = await session.get(User, uid)
+        assert user is not None
+        data = reading.ProgressIn(percent=percent, base_updated_at=base)
+        try:
+            await reading.put_progress(session, user, book_id, data)
+            await session.commit()
+            return "saved"
+        except reading.Stale:
+            await session.rollback()
+            return "stale"
+
+
+def test_two_devices_saving_progress_never_lose_the_newer_update(
+    database_url: str, tmp_path: Path
+) -> None:
+    """Devices racing from the same base: exactly one write lands, every other one is told it
+    is stale, and what's saved is the winner's. First writes race the same way."""
+
+    async def run() -> tuple[list[str], list[str], set[float], float]:
+        async with world(database_url) as (maker, _):
+            uid, repo_id = await _ingest_world(maker, tmp_path / "shelf")
+            book_id = await _book(maker, repo_id)
+            firsts = await asyncio.gather(
+                *(_save(maker, uid, book_id, n / 100, None) for n in range(6))
+            )
+            async with maker() as session:
+                row = await session.scalar(
+                    select(ReadingProgress).where(ReadingProgress.book_id == book_id)
+                )
+                assert row is not None
+                base, first_percent = row.updated_at, row.percent
+            outcomes = await asyncio.gather(
+                *(_save(maker, uid, book_id, 0.5 + n / 100, base) for n in range(6))
+            )
+            async with maker() as session:
+                rows = (
+                    await session.scalars(
+                        select(ReadingProgress).where(ReadingProgress.book_id == book_id)
+                    )
+                ).all()
+            assert len(rows) == 1
+            assert first_percent in {n / 100 for n in range(6)}
+            return list(firsts), list(outcomes), {0.5 + n / 100 for n in range(6)}, rows[0].percent
+
+    firsts, outcomes, candidates, saved = asyncio.run(run())
+    assert firsts.count("saved") == 1 and firsts.count("stale") == 5
+    assert outcomes.count("saved") == 1 and outcomes.count("stale") == 5
+    assert saved in candidates
+
+
+def test_a_bookmark_sent_twice_at_once_is_saved_once(database_url: str, tmp_path: Path) -> None:
+    async def run() -> tuple[list[bool], int]:
+        async with world(database_url) as (maker, _):
+            uid, repo_id = await _ingest_world(maker, tmp_path / "shelf")
+            book_id = await _book(maker, repo_id)
+            mark_id = uuid.uuid4()
+
+            async def create() -> bool:
+                async with maker() as session:
+                    user = await session.get(User, uid)
+                    assert user is not None
+                    _, created = await reading.create_bookmark(
+                        session, user, book_id, reading.BookmarkIn(id=mark_id, note="hi")
+                    )
+                    await session.commit()
+                    return created
+
+            created = await asyncio.gather(*(create() for _ in range(5)))
+            async with maker() as session:
+                count = len((await session.scalars(select(Bookmark.id))).all())
+            return list(created), count
+
+    created, count = asyncio.run(run())
+    assert created.count(True) == 1 and count == 1

@@ -57,6 +57,8 @@ from ..models import (
     User,
     name_key,
 )
+from ..readalong import ALIGNMENT
+from ..readalong import jobs as readalong_jobs
 from ..security.crypto import SecretBox
 from ..services import catalogs as catalog_service
 from ..services import ingest as ingest_service
@@ -864,6 +866,9 @@ async def _finish(
         book = await session.get(Book, book_id, populate_existing=True)
         assert book is not None
         await library.write_sidecar(session, where, book)
+        if await readalong_jobs.wanted(session, where, book):
+            # New files may give the book (a better) read-along map.
+            await readalong_jobs.enqueue(session, item.uploader_id, book)
         await session.execute(
             update(Book)
             .where(Book.id == book_id, Book.status == BookStatus.ORGANIZING)
@@ -941,10 +946,19 @@ async def move(ctx: JobContext) -> dict[str, Any]:
             fresh = await session.get(Book, book_id, populate_existing=True)
             assert fresh is not None
             await library.write_sidecar(session, where, fresh)
+            await readalong_jobs.write_sidecar(session, where, fresh)
             folder = fresh.folder
+            for old in leaving:
+                if old != folder:
+                    await library.move_object(
+                        where.op,
+                        where.full(f"{old}/{ALIGNMENT}"),
+                        where.full(f"{folder}/{ALIGNMENT}"),
+                    )
         for old in leaving:
             if old != folder:
-                await library.remove_quietly(where.op, where.full(f"{old}/metadata.opf"))
+                for name in library.SIDECARS:
+                    await library.remove_quietly(where.op, where.full(f"{old}/{name}"))
                 await library.remove_empty_folders(where, old)
         return {"folder": folder}
 
