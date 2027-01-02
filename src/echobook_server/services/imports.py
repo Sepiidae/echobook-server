@@ -23,7 +23,7 @@ from ..config import Settings
 from ..db import utcnow
 from ..imports import connections
 from ..imports.base import ImportSource
-from ..imports.http import source_http
+from ..imports.http import Secret, source_http
 from ..imports.mapping import asset_key, book_assets, fingerprint, proposal
 from ..imports.models import Book as SourceBook
 from ..imports.models import Capability, ImportSourceError, MediaKind, SourceInfo
@@ -76,6 +76,33 @@ def _clean_secrets(values: dict[str, str | None]) -> dict[str, str]:
     return {k: v for k, v in values.items() if v}
 
 
+async def _signed_in(
+    settings: Settings,
+    kind: connections.Kind,
+    config: dict[str, Any],
+    secrets: dict[str, str],
+    http: CatalogHttp | None = None,
+) -> dict[str, str]:
+    """For a kind that keeps only a token: sign in with a password just given, and keep the
+    token in its place. The password is never stored."""
+    if kind.sign_in is None or not secrets.get("password"):
+        return secrets
+    client = http or source_http(allow_private=settings.import_allow_private)
+    try:
+        exchanged = await kind.sign_in(
+            client, config, {k: Secret(v) for k, v in secrets.items() if v}
+        )
+    except connections.SettingsError as exc:
+        raise InvalidInput(str(exc)) from None
+    except ImportSourceError as exc:
+        raise InvalidInput(f"couldn't sign in to {kind.label}: {exc}") from None
+    finally:
+        if http is None:
+            await client.aclose()
+    kept = {k: v for k, v in secrets.items() if k not in ("password", "token")}
+    return {**kept, **exchanged}
+
+
 async def _managed_repo(session: AsyncSession, user: User, repo_id: uuid.UUID) -> None:
     await repos.access(session, user, repo_id, Permission.MANAGE)
 
@@ -100,6 +127,7 @@ async def create(
         connections.check_secrets(kind, secrets, clean)
     except connections.SettingsError as exc:
         raise InvalidInput(str(exc)) from None
+    secrets = await _signed_in(settings, kind, clean, secrets)
     row = ImportConnection(
         name=_name(name),
         kind=kind.slug,
@@ -202,6 +230,24 @@ async def update(
     Moving a connection to another repo needs MANAGE on both. It forgets what the connection
     imported before (records, their progress, the re-sync cursor and the user mapping), so a
     re-sync can only ever add to the new repo: it never touches the old repo's books."""
+    signed_in_for: str | None = None
+    if credentials and credentials.get("password"):
+        # Sign in before taking the row's lock: a slow server mustn't hold it.
+        before = await get(session, user, connection_id)
+        kind = _kind(before.kind)
+        if kind.sign_in is not None:
+            merged = {**before.config, **(config or {})}
+            try:
+                target = connections.clean_config(
+                    kind, merged, settings.import_roots, user.is_admin
+                )
+            except connections.SettingsError as exc:
+                raise InvalidInput(str(exc)) from None
+            exchanged = await _signed_in(
+                settings, kind, target, {k: v for k, v in credentials.items() if v}
+            )
+            credentials = {**credentials, "password": None, **exchanged}
+            signed_in_for = target.get("url")
     row = await get(session, user, connection_id, lock=True)
     await _running_guard(session, row)
     kind = _kind(row.kind)
@@ -222,6 +268,8 @@ async def update(
     relocated = clean.get("url") != row.config.get("url") or clean.get("path") != row.config.get(
         "path"
     )
+    if signed_in_for is not None and clean.get("url") != signed_in_for:
+        raise Conflict("the connection changed while signing in: try again")
     secrets = {} if relocated else connections.unseal(box, row.secrets_sealed)
     for key, value in (credentials or {}).items():
         if value:

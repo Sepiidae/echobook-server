@@ -13,6 +13,7 @@ from .booklore import BookloreSource
 from .calibre_library import CalibreLibrarySource
 from .calibre_server import CalibreServerSource
 from .http import Secret, SourceHttp, source_http
+from .jellyfin import JellyfinSource
 from .kavita import KavitaSource
 from .komga import KomgaSource
 from .models import (
@@ -68,6 +69,7 @@ __all__ = [
     "Identifier",
     "ImportSource",
     "ImportSourceError",
+    "JellyfinSource",
     "KavitaSource",
     "KomgaSource",
     "Library",

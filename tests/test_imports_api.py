@@ -240,6 +240,7 @@ def test_kinds_are_listed(world: World) -> None:
         "audiobookshelf",
         "calibre-server",
         "calibre-library",
+        "jellyfin",
         "kavita",
         "komga",
         "booklore",
@@ -254,6 +255,7 @@ def test_kinds_are_listed(world: World) -> None:
         "credentials": [],
         "required": [],
         "admin_only": True,
+        "signs_in": False,
     }
 
 

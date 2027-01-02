@@ -4,7 +4,8 @@
 2. `POST /api/v1/imports` saves a connection: a kind, the repo to fill (one you manage), the
    server's URL (or, for administrators, a Calibre library folder inside ECHOBOOK_IMPORT_ROOTS)
    and credentials. Credentials are sealed on the server and never returned: answers list only
-   which ones are saved.
+   which ones are saved. Kinds that sign in when saved (`signs_in`, Jellyfin) exchange a
+   password for an access token at once and keep only the token.
 3. `POST .../test` signs in; `POST .../preview` shows the source's libraries and users, and what
    importing its first books would do (new, already here, changed...), changing nothing.
 4. `PATCH` to pick libraries (`config.library_ids`) and map the source's users to EchoBook users
@@ -38,6 +39,7 @@ KindName = Literal[
     "audiobookshelf",
     "calibre-server",
     "calibre-library",
+    "jellyfin",
     "kavita",
     "komga",
     "booklore",
@@ -53,14 +55,29 @@ Verdict = Literal[
 
 
 class ImportKindOut(BaseModel):
-    kind: KindName
-    label: str
-    url: bool  # reached at a URL; false: a folder on this server
-    username: bool  # takes a username
-    credentials: list[Literal["token", "api_key", "password"]]
-    # Each inner list: one of these credentials must be given.
-    required: list[list[str]]
-    admin_only: bool
+    """One kind of server (or folder) books can be imported from, and what its form needs."""
+
+    kind: KindName = Field(description="The `kind` to send when saving a connection.")
+    label: str = Field(description="The name to show, such as `Jellyfin`.")
+    url: bool = Field(
+        description="Reached at a URL (`config.url`). False: a folder on this server "
+        "(`config.path`), for administrators only."
+    )
+    username: bool = Field(description="Takes a username (`config.username`).")
+    credentials: list[Literal["token", "api_key", "password"]] = Field(
+        description="The credential fields it takes, all write-only."
+    )
+    required: list[list[str]] = Field(
+        description="Each inner list: at least one of these credentials must be given."
+    )
+    admin_only: bool = Field(description="Only administrators can save this kind.")
+    signs_in: bool = Field(
+        default=False,
+        description="A password is used once, when the connection is saved, to sign in and "
+        "get an access token; only the token is kept, and saving fails with 422 if the "
+        "server refuses the sign-in. Give the password again (or a new token) to sign in "
+        "again. Jellyfin works this way.",
+    )
 
 
 class ImportConfig(BaseModel):
@@ -273,6 +290,7 @@ async def list_kinds(_user: CurrentUser) -> list[ImportKindOut]:
             credentials=list(k.secrets),  # type: ignore[arg-type]
             required=[list(r) for r in k.required],
             admin_only=k.admin_only,
+            signs_in=k.sign_in is not None,
         )
         for k in KINDS.values()
     ]
@@ -290,7 +308,8 @@ async def create_import(
     body: NewImport, request: Request, user: CurrentUser, session: Session, box: Box
 ) -> ImportOut:
     """Save a connection to a repo you manage. Nothing is fetched until you test, preview or
-    sync it."""
+    sync it, except for kinds that sign in when saved (`signs_in` in /kinds, such as Jellyfin):
+    a password given is exchanged for an access token now, and only the token is kept."""
     async with service_errors(session):
         row = await imports.create(
             session,
@@ -325,7 +344,9 @@ async def update_import(
     session: Session,
     box: Box,
 ) -> ImportOut:
-    """Change a connection. Changing the URL needs the credentials again."""
+    """Change a connection. Changing the URL needs the credentials again. For a kind that signs
+    in when saved (Jellyfin), a password given here signs in again and replaces the saved
+    token; 422 if the server refuses it."""
     async with service_errors(session):
         row = await imports.update(
             session,

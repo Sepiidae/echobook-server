@@ -3194,12 +3194,15 @@
         "type": "object"
       },
       "ImportKindOut": {
+        "description": "One kind of server (or folder) books can be imported from, and what its form needs.",
         "properties": {
           "admin_only": {
+            "description": "Only administrators can save this kind.",
             "title": "Admin Only",
             "type": "boolean"
           },
           "credentials": {
+            "description": "The credential fields it takes, all write-only.",
             "items": {
               "enum": [
                 "token",
@@ -3212,10 +3215,12 @@
             "type": "array"
           },
           "kind": {
+            "description": "The `kind` to send when saving a connection.",
             "enum": [
               "audiobookshelf",
               "calibre-server",
               "calibre-library",
+              "jellyfin",
               "kavita",
               "komga",
               "booklore",
@@ -3225,10 +3230,12 @@
             "type": "string"
           },
           "label": {
+            "description": "The name to show, such as `Jellyfin`.",
             "title": "Label",
             "type": "string"
           },
           "required": {
+            "description": "Each inner list: at least one of these credentials must be given.",
             "items": {
               "items": {
                 "type": "string"
@@ -3238,11 +3245,19 @@
             "title": "Required",
             "type": "array"
           },
+          "signs_in": {
+            "default": false,
+            "description": "A password is used once, when the connection is saved, to sign in and get an access token; only the token is kept, and saving fails with 422 if the server refuses the sign-in. Give the password again (or a new token) to sign in again. Jellyfin works this way.",
+            "title": "Signs In",
+            "type": "boolean"
+          },
           "url": {
+            "description": "Reached at a URL (`config.url`). False: a folder on this server (`config.path`), for administrators only.",
             "title": "Url",
             "type": "boolean"
           },
           "username": {
+            "description": "Takes a username (`config.username`).",
             "title": "Username",
             "type": "boolean"
           }
@@ -4887,6 +4902,7 @@
               "audiobookshelf",
               "calibre-server",
               "calibre-library",
+              "jellyfin",
               "kavita",
               "komga",
               "booklore",
@@ -9314,7 +9330,7 @@
         ]
       },
       "post": {
-        "description": "Save a connection to a repo you manage. Nothing is fetched until you test, preview or\nsync it.",
+        "description": "Save a connection to a repo you manage. Nothing is fetched until you test, preview or\nsync it, except for kinds that sign in when saved (`signs_in` in /kinds, such as Jellyfin):\na password given is exchanged for an access token now, and only the token is kept.",
         "operationId": "create_import_api_v1_imports_post",
         "requestBody": {
           "content": {
@@ -9478,7 +9494,7 @@
         ]
       },
       "patch": {
-        "description": "Change a connection. Changing the URL needs the credentials again.",
+        "description": "Change a connection. Changing the URL needs the credentials again. For a kind that signs\nin when saved (Jellyfin), a password given here signs in again and replaces the saved\ntoken; 422 if the server refuses it.",
         "operationId": "update_import_api_v1_imports__connection_id__patch",
         "parameters": [
           {

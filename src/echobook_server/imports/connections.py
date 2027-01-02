@@ -24,7 +24,7 @@ it is opened. Paths from inside the library are confined to it (`imports.paths`)
 """
 
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -37,6 +37,8 @@ from .booklore import BookloreSource
 from .calibre_library import CalibreLibrarySource
 from .calibre_server import CalibreServerSource
 from .http import Secret, normalise_base_url
+from .jellyfin import JellyfinSource
+from .jellyfin import sign_in as jellyfin_sign_in
 from .kavita import KavitaSource
 from .komga import KomgaSource
 from .models import UnsafePath, UnsafeURL
@@ -62,6 +64,11 @@ class Kind:
     required: tuple[tuple[str, ...], ...] = ()
     """Each entry: one of these must be given (`username` counts as a field)."""
     admin_only: bool = False
+    sign_in: (
+        Callable[[CatalogHttp, dict[str, Any], dict[str, Secret]], Awaitable[dict[str, str]]] | None
+    ) = field(repr=False, default=None)
+    """Exchanges a username and password for a token when the connection is saved, so only the
+    token is kept. None: credentials are kept as given."""
     build: Callable[[CatalogHttp, dict[str, Any], dict[str, Secret]], ImportSource] = field(
         repr=False, default=lambda http, config, secrets: _unreachable()
     )
@@ -74,6 +81,24 @@ def _unreachable() -> ImportSource:  # pragma: no cover - every kind sets `build
 def _user(config: dict[str, Any]) -> str | None:
     value = config.get("username")
     return str(value) if value else None
+
+
+async def _jellyfin_token(
+    http: CatalogHttp, config: dict[str, Any], secrets: dict[str, Secret]
+) -> dict[str, str]:
+    username = _user(config)
+    if username is None:
+        raise SettingsError("a password needs a username")
+    token = await jellyfin_sign_in(http, config["url"], username, secrets["password"])
+    return {"token": token.reveal()}
+
+
+def _jellyfin(
+    http: CatalogHttp, config: dict[str, Any], secrets: dict[str, Secret]
+) -> ImportSource:
+    if "token" not in secrets:
+        raise SettingsError("sign in again: give the Jellyfin password or an access token")
+    return JellyfinSource(http, config["url"], token=secrets["token"], username=_user(config))
 
 
 KINDS: dict[str, Kind] = {
@@ -101,6 +126,15 @@ KINDS: dict[str, Kind] = {
             url=False,
             admin_only=True,
             build=lambda http, c, s: CalibreLibrarySource(Path(c["path"])),
+        ),
+        Kind(
+            "jellyfin",
+            "Jellyfin",
+            username=True,
+            secrets=("token", "password"),
+            required=(("token", "password"),),
+            sign_in=_jellyfin_token,
+            build=_jellyfin,
         ),
         Kind(
             "kavita",

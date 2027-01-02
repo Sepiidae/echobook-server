@@ -58,8 +58,9 @@ Manifesto](https://github.com/Sepiidae/echobook/blob/main/MANIFESTO.md). User gu
 - Audiobook generation from EPUB and PDF with an OpenAI-compatible text-to-speech provider you
   choose, with chapter review and cost estimates
   ([#80](https://github.com/Sepiidae/echobook-server/pull/80)).
-- Imports from Audiobookshelf, Calibre, Kavita, Komga, BookLore and Storyteller
-  ([#82](https://github.com/Sepiidae/echobook-server/pull/82)).
+- Imports from Audiobookshelf, Calibre, Jellyfin, Kavita, Komga, BookLore and Storyteller
+  ([#82](https://github.com/Sepiidae/echobook-server/pull/82),
+  [#95](https://github.com/Sepiidae/echobook-server/issues/95)).
 
 **Planned** (see the [plan](https://github.com/Sepiidae/echobook/blob/main/docs/ARCHITECTURE.md))
 
