@@ -1,0 +1,9 @@
+{
+  "product": "EchoBook Server",
+  "compatibility": {
+    "API": "/api/v1 (API_VERSION_MIN 1, API_VERSION_MAX 1 in src/echobook_server/app.py); the contract is attached as echobook-openapi-v1.json",
+    "Oldest clients it accepts": "web 0.1.0, desktop 0.1.0, mobile 0.1.0 (min_client in src/echobook_server/app.py)",
+    "Databases": "SQLite, PostgreSQL and MariaDB",
+    "Tested with": "the platform release in Sepiidae/echobook docs/releases/COMPATIBILITY.md that lists this version"
+  }
+}
