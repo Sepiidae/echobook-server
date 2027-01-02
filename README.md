@@ -41,6 +41,11 @@ Manifesto](https://github.com/Sepiidae/echobook/blob/main/MANIFESTO.md). User gu
   progress (Server-Sent Events) and pause, resume, retry, cancel and reorder.
 - **Backups and moving databases:** daily backups (on by default), a portable format that
   restores into SQLite, PostgreSQL or MariaDB, and `echobook db migrate` to move between them.
+- **Public-domain catalogs:** search and browse Project Gutenberg, Standard Ebooks and LibriVox,
+  and add a book to a repo in one step, with the catalog's metadata and attribution. It is then
+  filed like any upload: reviewed, or approved automatically where the repo allows it.
+  Administrators can turn each catalog off. Available through the API today; the web client's
+  Discover page is in progress.
 - **DLNA:** TVs, speakers and DLNA apps on your local network can browse and play shared repos.
   Off by default, at two levels (see below).
 - **Install your way:** Docker image (amd64 and arm64), deb and rpm with a systemd service, and a
@@ -53,8 +58,6 @@ Manifesto](https://github.com/Sepiidae/echobook/blob/main/MANIFESTO.md). User gu
 - Audiobook generation from EPUB and PDF with an OpenAI-compatible text-to-speech provider you
   choose, with chapter review and cost estimates
   ([#80](https://github.com/Sepiidae/echobook-server/pull/80)).
-- Public-domain catalogs: search Project Gutenberg, Standard Ebooks and LibriVox and add books
-  to a repo ([#81](https://github.com/Sepiidae/echobook-server/pull/81)).
 - Imports from Audiobookshelf, Calibre, Kavita, Komga, BookLore and Storyteller
   ([#82](https://github.com/Sepiidae/echobook-server/pull/82)).
 
