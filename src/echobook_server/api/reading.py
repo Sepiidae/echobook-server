@@ -72,6 +72,9 @@ def _progress_out(row: ReadingProgress) -> ProgressOut:
         audio_file_id=row.audio_file_id,
         audio_seconds=row.audio_seconds,
         audio_total_seconds=row.audio_total_seconds,
+        read_fraction=row.read_fraction,
+        listen_fraction=row.listen_fraction,
+        hidden_at=row.hidden_at,
         device_name=row.device_name,
         updated_at=row.updated_at,
     )
@@ -136,6 +139,8 @@ async def put_progress(
         audio_total_seconds=body.audio_total_seconds,
         finished=body.finished,
         device_name=device or body.device_name or "",
+        read_fraction=body.read_fraction,
+        listen_fraction=body.listen_fraction,
     )
     async with service_errors(session):
         try:
@@ -172,7 +177,9 @@ async def continue_reading(
     session: Session,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> list[ContinueItem]:
-    """Books the user is part way through (not finished), most recently active first."""
+    """Books the user is part way through (not finished, not hidden), most recently active
+    first. Each item's `progress.read_fraction` and `progress.listen_fraction` are the two
+    bars; `book.formats` says whether it has text, audio or both."""
     pairs = await reading.continue_list(session, user, limit)
     ids = [book.id for book, _ in pairs]
     people = await library.people_of(session, ids)
@@ -200,6 +207,19 @@ async def continue_reading(
             )
         )
     return out
+
+
+@router.delete(
+    "/me/continue/{book_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={404: {"description": "No such book, or no progress in it"}},
+)
+async def hide_from_continue(book_id: uuid.UUID, user: CurrentUser, session: Session) -> None:
+    """Hide the book from your Continue list, on every device, until you next save progress in
+    it (reading or listening). Other devices see `hidden_at` in `GET /me/progress?since=`."""
+    async with service_errors(session):
+        await reading.hide_from_continue(session, user, book_id)
+    await session.commit()
 
 
 # -- bookmarks ---------------------------------------------------------------------------------

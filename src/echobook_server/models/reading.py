@@ -38,6 +38,13 @@ class ReadingProgress(IdMixin, Base):
     audio_seconds: Mapped[float | None] = mapped_column(Float)
     audio_total_seconds: Mapped[float | None] = mapped_column(Float)
     finished: Mapped[bool] = mapped_column(default=False)
+    # The two Continue bars, each kept when a save only says where the other is: how far
+    # through the text (0..1) and through the audio (0..1). Null until known.
+    read_fraction: Mapped[float | None] = mapped_column(Float)
+    listen_fraction: Mapped[float | None] = mapped_column(Float)
+    # Hidden from Continue until the next save (which clears it). Stamped with updated_at, so
+    # other devices learn of it through `?since=`.
+    hidden_at: Mapped[datetime | None]
     device_name: Mapped[str] = mapped_column(String(128), default="")
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)  # set by the server only

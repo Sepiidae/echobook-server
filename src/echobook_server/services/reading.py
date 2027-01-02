@@ -26,6 +26,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db import db_now
+from ..metadata.model import AUDIO_FORMATS
 from ..models import Book, Bookmark, BookStatus, ReadingProgress, RefreshToken, User
 from . import library, repos
 from .auth import Conflict, InvalidInput
@@ -190,6 +191,45 @@ class ProgressIn:
     audio_total_seconds: float | None = None
     finished: bool = False
     device_name: str = ""
+    read_fraction: float | None = None  # set explicitly; else derived (see _fractions)
+    listen_fraction: float | None = None
+
+
+def _clamp(value: float) -> float:
+    return max(0.0, min(1.0, value))
+
+
+async def audio_seconds_of(session: AsyncSession, book_id: uuid.UUID) -> float | None:
+    """The length of the book's audio, all files together, if known."""
+    files = (await library.files_of(session, [book_id]))[book_id]
+    formats = {f.value for f in AUDIO_FORMATS}
+    total = sum(f.duration_ms or 0 for f in files if f.format in formats)
+    return total / 1000 if total else None
+
+
+async def _fractions(session: AsyncSession, book_id: uuid.UUID, data: ProgressIn) -> dict[str, Any]:
+    """Which of the two Continue bars this save moves, and to where. A save that only says
+    where the reader is in the text leaves the listening bar alone, and the other way round.
+
+    - Reading: `read_fraction` if sent; else `percent` when the locator is a text one
+      (epub, pdf, comic).
+    - Listening: `listen_fraction` if sent; else `audio_total_seconds` over the book's audio
+      length; else `percent` when the locator is an audio one."""
+    out: dict[str, Any] = {}
+    kind = (data.locator or {}).get("type")
+    if data.read_fraction is not None:
+        out["read_fraction"] = _clamp(data.read_fraction)
+    elif kind in ("epub", "pdf", "comic"):
+        out["read_fraction"] = data.percent
+    if data.listen_fraction is not None:
+        out["listen_fraction"] = _clamp(data.listen_fraction)
+    elif data.audio_total_seconds is not None and (
+        length := await audio_seconds_of(session, book_id)
+    ):
+        out["listen_fraction"] = _clamp(data.audio_total_seconds / length)
+    elif kind == "audio":
+        out["listen_fraction"] = data.percent
+    return out
 
 
 async def get_progress(session: AsyncSession, user: User, book_id: uuid.UUID) -> ReadingProgress:
@@ -231,6 +271,8 @@ async def put_progress(
         "audio_total_seconds": data.audio_total_seconds,
         "finished": data.finished,
         "device_name": data.device_name.strip()[:128],
+        "hidden_at": None,  # any new save brings the book back to Continue
+        **await _fractions(session, book_id, data),
     }
     base = check_base(data.base_updated_at, await server_now(session))
     for _ in range(3):
@@ -309,7 +351,7 @@ async def progress_since(
 async def continue_list(
     session: AsyncSession, user: User, limit: int
 ) -> list[tuple[Book, ReadingProgress]]:
-    """Books the user is part way through, most recently active first."""
+    """Books the user is part way through and hasn't hidden, most recently active first."""
     repo_ids = await readable_repo_ids(session, user)
     rows = await session.execute(
         select(Book, ReadingProgress)
@@ -317,6 +359,7 @@ async def continue_list(
         .where(
             ReadingProgress.user_id == user.id,
             ReadingProgress.finished.is_(False),
+            ReadingProgress.hidden_at.is_(None),
             Book.repo_id.in_(repo_ids),
             Book.status == BookStatus.READY,
         )
@@ -324,6 +367,37 @@ async def continue_list(
         .limit(limit)
     )
     return [(book, progress) for book, progress in rows.all()]
+
+
+async def hide_from_continue(session: AsyncSession, user: User, book_id: uuid.UUID) -> None:
+    """Hide the book from the user's Continue list until their next save. The change gets a
+    new `updated_at` (so `?since=` carries it to other devices) and `hidden_at` is that same
+    stamp. Hiding twice changes nothing. NotFound when there is no progress to hide. The
+    caller commits."""
+    await library.book_access(session, user, book_id)
+    user_id = user.id
+    for _ in range(5):
+        current = await _current(session, user_id, book_id)
+        if current is None:
+            raise NotFound()
+        if current.hidden_at is not None:
+            return
+        seen = current.updated_at
+        stamp = max(await server_now(session), seen + TICK)
+        # Only over the row as read: a save landing in between wins, and we look again.
+        result = await session.execute(
+            update(ReadingProgress)
+            .where(
+                ReadingProgress.user_id == user_id,
+                ReadingProgress.book_id == book_id,
+                ReadingProgress.updated_at == seen,
+            )
+            .values(hidden_at=stamp, updated_at=stamp)
+            .execution_options(synchronize_session=False)
+        )
+        if _rowcount(result) == 1:
+            return
+    raise Conflict("the progress keeps changing: try again")
 
 
 # -- bookmarks ---------------------------------------------------------------------------------

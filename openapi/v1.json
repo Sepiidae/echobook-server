@@ -4909,6 +4909,19 @@
             "title": "Finished",
             "type": "boolean"
           },
+          "listen_fraction": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Listen Fraction"
+          },
           "locator": {
             "anyOf": [
               {
@@ -4925,6 +4938,19 @@
             "minimum": 0.0,
             "title": "Percent",
             "type": "number"
+          },
+          "read_fraction": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read Fraction"
           }
         },
         "title": "ProgressIn",
@@ -4991,6 +5017,29 @@
             "title": "Finished",
             "type": "boolean"
           },
+          "hidden_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hidden At"
+          },
+          "listen_fraction": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Listen Fraction"
+          },
           "locator": {
             "anyOf": [
               {
@@ -5006,6 +5055,17 @@
           "percent": {
             "title": "Percent",
             "type": "number"
+          },
+          "read_fraction": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read Fraction"
           },
           "updated_at": {
             "format": "date-time",
@@ -9707,7 +9767,7 @@
     },
     "/api/v1/me/continue": {
       "get": {
-        "description": "Books the user is part way through (not finished), most recently active first.",
+        "description": "Books the user is part way through (not finished, not hidden), most recently active\nfirst. Each item's `progress.read_fraction` and `progress.listen_fraction` are the two\nbars; `book.formats` says whether it has text, audio or both.",
         "operationId": "continue_reading_api_v1_me_continue_get",
         "parameters": [
           {
@@ -9755,6 +9815,51 @@
           }
         ],
         "summary": "Continue Reading",
+        "tags": [
+          "reading"
+        ]
+      }
+    },
+    "/api/v1/me/continue/{book_id}": {
+      "delete": {
+        "description": "Hide the book from your Continue list, on every device, until you next save progress in\nit (reading or listening). Other devices see `hidden_at` in `GET /me/progress?since=`.",
+        "operationId": "hide_from_continue_api_v1_me_continue__book_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "book_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Book Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such book, or no progress in it"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Hide From Continue",
         "tags": [
           "reading"
         ]

@@ -731,3 +731,45 @@ def test_racing_audiobook_requests_queue_one_job(
     outcomes, queued = asyncio.run(run())
     assert outcomes.count("queued") == 1 and outcomes.count("conflict") == 5
     assert queued == 1
+
+
+def test_hiding_and_saving_at_once_leave_a_consistent_row(
+    database_url: str, tmp_path: Path
+) -> None:
+    """A hide racing saves: whichever lands last wins, and the row never says hidden with a
+    stamp other than its own (hidden_at is the updated_at of the hide)."""
+
+    async def run() -> list[tuple[Any, Any]]:
+        async with world(database_url) as (maker, _):
+            uid, repo_id = await _ingest_world(maker, tmp_path / "shelf")
+            book_id = await _book(maker, repo_id)
+            assert await _save(maker, uid, book_id, 0.1, None) == "saved"
+            states = []
+            for n in range(4):
+                async with maker() as session:
+                    row = await session.scalar(
+                        select(ReadingProgress).where(ReadingProgress.book_id == book_id)
+                    )
+                    assert row is not None
+                    base = row.updated_at
+
+                async def hide() -> None:
+                    async with maker() as session:
+                        user = await session.get(User, uid)
+                        assert user is not None
+                        await reading.hide_from_continue(session, user, book_id)
+                        await session.commit()
+
+                await asyncio.gather(hide(), _save(maker, uid, book_id, 0.2 + n / 10, base), hide())
+                async with maker() as session:
+                    row = await session.scalar(
+                        select(ReadingProgress)
+                        .where(ReadingProgress.book_id == book_id)
+                        .execution_options(populate_existing=True)
+                    )
+                    assert row is not None
+                    states.append((row.hidden_at, row.updated_at))
+            return states
+
+    for hidden_at, updated_at in asyncio.run(run()):
+        assert hidden_at is None or hidden_at == updated_at
