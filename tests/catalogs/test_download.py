@@ -5,7 +5,7 @@ import httpx
 import pytest
 import respx
 
-from echobook_server.catalogs import CatalogError, ResponseTooLarge, UnsafeURL, download
+from echobook_server.catalogs import NotFound, ResponseTooLarge, UnsafeURL, download
 from echobook_server.catalogs.download import extension_for
 
 from .helpers import make_http
@@ -120,7 +120,7 @@ def test_missing_files_are_errors() -> None:
 
     async def scenario() -> None:
         async with make_http() as http:
-            with pytest.raises(CatalogError, match="404"):
+            with pytest.raises(NotFound, match="404"):  # a CatalogError too
                 await download(http, URL, Sink(), max_bytes=100)
 
     asyncio.run(scenario())

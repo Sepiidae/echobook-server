@@ -40,7 +40,8 @@ ACTIVE = frozenset(
 
 class IngestSource(StrEnum):
     UPLOAD = "upload"
-    # Later: import, catalog, tts
+    CATALOG = "catalog"  # downloaded from a public-domain catalog by a job
+    # Later: import, tts
 
 
 class IngestItem(IdMixin, TimestampMixin, Base):

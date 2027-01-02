@@ -19,6 +19,7 @@ from cryptography.exceptions import InvalidTag
 
 from ..security.crypto import PREFIX, SecretBox
 from ..services.auth import SIGNING_KEY_SETTING, SIGNING_PURPOSE, TOTP_PURPOSE
+from ..services.catalogs import PATRON_KEY, PATRON_PURPOSE
 from ..storage.backends import SECRETS_PURPOSE
 from .archive import BackupError
 
@@ -45,6 +46,13 @@ SEALED_FIELDS: tuple[SealedField, ...] = (
         SIGNING_PURPOSE,
         path=("sealed",),
         when=lambda row: row["key"] == SIGNING_KEY_SETTING,
+    ),
+    SealedField(
+        "server_setting",
+        "value",
+        PATRON_PURPOSE,
+        path=("sealed",),
+        when=lambda row: row["key"] == PATRON_KEY,
     ),
 )
 

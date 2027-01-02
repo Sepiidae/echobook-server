@@ -58,6 +58,7 @@ from ..models import (
     name_key,
 )
 from ..security.crypto import SecretBox
+from ..services import catalogs as catalog_service
 from ..services import ingest as ingest_service
 from ..services import jobs as jobs_service
 from ..services import library, repos
@@ -459,6 +460,11 @@ async def _identify(
     detected = primary.model_dump(mode="json", exclude={"cover"})
     detected["files"] = details
     detected["cover"] = cover_info
+    hints = ctx.params.get("catalog")
+    if isinstance(hints, dict):  # from a catalog: its curated metadata and attribution win
+        meta = catalog_service.apply_hints(meta, hints)
+        confidence = max(confidence, catalog_service.HINTED_CONFIDENCE)
+        detected["catalog"] = hints
     detected = scrub(detected)  # no control characters into the database
     auto = bool(
         repo.auto_approve and not duplicates and confidence >= Confidence.EMBEDDED and may_write

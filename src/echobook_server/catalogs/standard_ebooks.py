@@ -32,6 +32,7 @@ class StandardEbooksCatalog(Catalog):
     name = "Standard Ebooks"
     homepage = "https://standardebooks.org/"
     download_hosts = ("standardebooks.org",)
+    browsable = True
 
     def __init__(
         self,
@@ -108,6 +109,18 @@ class StandardEbooksCatalog(Catalog):
             page=page,
             has_more=len(matches) > start + self.page_size,
             total=len(matches),
+        )
+
+    async def browse(self, page: int = 1) -> SearchPage:
+        """The newest releases (the open feed, so patrons and everyone else see the same)."""
+        check_page(page)
+        entries = await self._new_releases()
+        start = (page - 1) * self.page_size
+        return SearchPage(
+            entries=tuple(entries[start : start + self.page_size]),
+            page=page,
+            has_more=len(entries) > start + self.page_size,
+            total=len(entries),
         )
 
     async def get(self, id: str) -> CatalogEntry:

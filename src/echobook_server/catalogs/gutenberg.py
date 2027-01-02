@@ -18,6 +18,7 @@ www.gutenberg.org:
 
 import json
 import re
+from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin
 from xml.etree.ElementTree import Element
@@ -68,6 +69,7 @@ class GutenbergCatalog(Catalog):
     slug = "gutenberg"
     name = "Project Gutenberg"
     homepage = "https://www.gutenberg.org/"
+    browsable = True
 
     def __init__(
         self,
@@ -78,6 +80,7 @@ class GutenbergCatalog(Catalog):
         page_size: int = 32,
         cache_ttl: float = 6 * 3600,
         search_timeout: float = 90.0,
+        index_path: Path | None = None,
     ) -> None:
         super().__init__(http)
         self.search_url = search_url
@@ -93,6 +96,7 @@ class GutenbergCatalog(Catalog):
             http,
             urljoin(self.mirror, "cache/epub/feeds/pg_catalog.csv.gz"),
             allowed_hosts=self.download_hosts,
+            cache_path=index_path,
         )
 
     def mirror_url(self, url: str) -> tuple[str, str | None] | None:
@@ -140,6 +144,17 @@ class GutenbergCatalog(Catalog):
                 total=total,
             )
         return await self._search_gutendex(self.search_url, query, page)
+
+    async def browse(self, page: int = 1) -> SearchPage:
+        """The most recently added books (from the offline catalog)."""
+        check_page(page)
+        books, total = await self.index.newest(page, self.page_size)
+        return SearchPage(
+            entries=tuple(self._from_index(book) for book in books),
+            page=page,
+            has_more=page * self.page_size < total,
+            total=total,
+        )
 
     def _from_index(self, book: IndexedBook) -> CatalogEntry:
         number = book.id

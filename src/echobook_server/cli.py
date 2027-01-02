@@ -149,10 +149,13 @@ async def _worker(settings: Settings, slots: int | None) -> int:
     import signal
 
     from . import migrate
+    from .catalogs import CatalogHttp, MemoryCache
     from .db import make_engine, make_sessionmaker
+    from .ingest import catalog as _catalog_jobs  # noqa: F401 - registers the catalog job kinds
     from .ingest import jobs as _ingest_jobs  # noqa: F401 - registers the ingest job kinds
     from .jobs import Worker, default_registry
     from .security.crypto import SecretBox, load_master_key
+    from .services import catalogs as catalog_service
 
     slots = settings.workers if slots is None else slots
     if slots < 1:
@@ -171,8 +174,15 @@ async def _worker(settings: Settings, slots: int | None) -> int:
         from .backup import service as backup_service
 
         secret = settings.secret_key.get_secret_value() if settings.secret_key else None
-        box = SecretBox(load_master_key(secret, settings.data_dir))
+        master_key = load_master_key(secret, settings.data_dir)
+        box = SecretBox(master_key)
         maker = make_sessionmaker(engine)
+        http = CatalogHttp(
+            cache=MemoryCache(), min_interval=settings.catalog_request_interval_seconds
+        )
+        catalogs = catalog_service.Catalogs(
+            http, settings.data_dir, catalog_service.cover_key(master_key)
+        )
         scheduler = backup_service.Scheduler(maker, settings.backup_schedule_poll_seconds)
         worker = Worker(
             maker,
@@ -181,7 +191,7 @@ async def _worker(settings: Settings, slots: int | None) -> int:
             lease_seconds=settings.job_lease_seconds,
             poll_seconds=settings.job_poll_seconds,
             limits=settings.job_limits,
-            resources={"settings": settings, "box": box},
+            resources={"settings": settings, "box": box, "catalogs": catalogs},
         )
         stop = asyncio.Event()
         loop = asyncio.get_running_loop()
@@ -198,6 +208,7 @@ async def _worker(settings: Settings, slots: int | None) -> int:
         finally:
             await scheduler.stop()
             await worker.stop()  # running jobs go back to the queue for another worker
+            await http.aclose()
     finally:
         await engine.dispose()
     return 0
