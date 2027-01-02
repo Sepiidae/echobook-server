@@ -1,37 +1,37 @@
 {
-  "version": "0.6.0",
+  "version": "0.7.0",
   "assets": {
     "echobook-openapi-v1.json": {
-      "url": "https://github.com/Sepiidae/echobook-server/releases/download/v0.6.0/echobook-openapi-v1.json",
-      "sha256": "6c5942a6540c9128e0763ab382ac26891c97d5fecac4ee8d9fe0034cb78aeffc"
+      "url": "https://github.com/Sepiidae/echobook-server/releases/download/v0.7.0/echobook-openapi-v1.json",
+      "sha256": "bdec6a4c0e835e3b1d25b9c470ac7a7dc8fc72443ffcaa2faab1ddfaa04903f5"
     },
-    "echobook-server-0.6.0-1.aarch64.rpm": {
-      "url": "https://github.com/Sepiidae/echobook-server/releases/download/v0.6.0/echobook-server-0.6.0-1.aarch64.rpm",
-      "sha256": "2aa332c2bdfa7817659624dada9c36f1c4496d6dbf5e3d6ee44eaf683b22285c"
+    "echobook-server-0.7.0-1.aarch64.rpm": {
+      "url": "https://github.com/Sepiidae/echobook-server/releases/download/v0.7.0/echobook-server-0.7.0-1.aarch64.rpm",
+      "sha256": "52ec6ce15610f8fefd3cc27dbd58ed63329af66b71a6738515f13cfb135ec913"
     },
-    "echobook-server-0.6.0-1.x86_64.rpm": {
-      "url": "https://github.com/Sepiidae/echobook-server/releases/download/v0.6.0/echobook-server-0.6.0-1.x86_64.rpm",
-      "sha256": "2e2ac520eb48031cb34fd60525904e5f88b744c8b3fe90441f358bc9191dce63"
+    "echobook-server-0.7.0-1.x86_64.rpm": {
+      "url": "https://github.com/Sepiidae/echobook-server/releases/download/v0.7.0/echobook-server-0.7.0-1.x86_64.rpm",
+      "sha256": "dfae4fcbd6d92477889da09c9ab55281789a4640ddd8f271d23ead71f2ac2f70"
     },
-    "echobook-server-0.6.0-macos-arm64.tar.gz": {
-      "url": "https://github.com/Sepiidae/echobook-server/releases/download/v0.6.0/echobook-server-0.6.0-macos-arm64.tar.gz",
-      "sha256": "779ee32f0b2ef51595bdaa0c0d0b82b1038781891ba2b4f060efeba90dbeef23"
+    "echobook-server-0.7.0-macos-arm64.tar.gz": {
+      "url": "https://github.com/Sepiidae/echobook-server/releases/download/v0.7.0/echobook-server-0.7.0-macos-arm64.tar.gz",
+      "sha256": "fb0eb2e681ecc8a3f18c1a9b0e882223250621f4f3b512f96e2544f3af21542d"
     },
-    "echobook-server-0.6.0-x64.msi": {
-      "url": "https://github.com/Sepiidae/echobook-server/releases/download/v0.6.0/echobook-server-0.6.0-x64.msi",
-      "sha256": "5c987c5731dbc8970e8a008cc7929090e7fe78b37c701ce5d666a05ffe5d2196"
+    "echobook-server-0.7.0-x64.msi": {
+      "url": "https://github.com/Sepiidae/echobook-server/releases/download/v0.7.0/echobook-server-0.7.0-x64.msi",
+      "sha256": "7679b7dce24b90c4039fbe67be2474fc2932b7e5e4dfc41d8d00f0b7b52caca0"
     },
-    "echobook-server-0.6.0-x64.wixpdb": {
-      "url": "https://github.com/Sepiidae/echobook-server/releases/download/v0.6.0/echobook-server-0.6.0-x64.wixpdb",
-      "sha256": "9889b3f885e1d1df3754e9d52e9246fe5b7d9af410e12429adffb2f72ce4e472"
+    "echobook-server-0.7.0-x64.wixpdb": {
+      "url": "https://github.com/Sepiidae/echobook-server/releases/download/v0.7.0/echobook-server-0.7.0-x64.wixpdb",
+      "sha256": "1ff06ca4eb31496013a4321d67e41565b3ffb9c1a877a7213493643f1835a015"
     },
-    "echobook-server_0.6.0_amd64.deb": {
-      "url": "https://github.com/Sepiidae/echobook-server/releases/download/v0.6.0/echobook-server_0.6.0_amd64.deb",
-      "sha256": "a1249b3a2051e4c0b870c635f4d721795de19c09aa07dd1feb6cc4242ab9a41c"
+    "echobook-server_0.7.0_amd64.deb": {
+      "url": "https://github.com/Sepiidae/echobook-server/releases/download/v0.7.0/echobook-server_0.7.0_amd64.deb",
+      "sha256": "dcbb5d4dd51fed6a98879673f0ce510c82a3de191f026a4e1e63ae69f92c94c8"
     },
-    "echobook-server_0.6.0_arm64.deb": {
-      "url": "https://github.com/Sepiidae/echobook-server/releases/download/v0.6.0/echobook-server_0.6.0_arm64.deb",
-      "sha256": "082387e0b45c1587845ac9e86ace73845dbf90a279f0a6aa4344f6dbb75871de"
+    "echobook-server_0.7.0_arm64.deb": {
+      "url": "https://github.com/Sepiidae/echobook-server/releases/download/v0.7.0/echobook-server_0.7.0_arm64.deb",
+      "sha256": "7c98f881e60767113c341cbe1db7833767da38a8c80a360b801434133ec42758"
     }
   }
 }
