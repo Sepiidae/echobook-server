@@ -427,3 +427,83 @@ def test_racing_chunks_at_one_offset_write_once(database_url: str, tmp_path: Pat
     outcomes, data, received = asyncio.run(run())
     assert outcomes.count("written") == 1 and received == 4
     assert data in (b"AAAA", b"BBBB", b"CCCC", b"DDDD")
+
+
+def test_bulk_approval_racing_a_single_review_has_one_winner(
+    database_url: str, tmp_path: Path
+) -> None:
+    """A bulk approval, a single approval and a rejection of the same items at once: each item
+    ends with exactly one winner, and an approved item has exactly one organise job."""
+
+    async def run() -> list[tuple[list[str], str, int]]:
+        async with world(database_url) as (maker, _):
+            uid, repo_id = await _ingest_world(maker, tmp_path / "shelf")
+            settings = Settings(data_dir=tmp_path, _env_file=None)  # type: ignore[call-arg]
+            items: list[uuid.UUID] = []
+            async with maker() as session:
+                for n in range(4):
+                    item = IngestItem(
+                        repo_id=repo_id,
+                        uploader_id=uid,
+                        status=IngestStatus.NEEDS_REVIEW,
+                        name=f"book{n}.epub",
+                        staging_path=f"x{n}",
+                        total_size=10,
+                        proposed=BookMetadata(title=f"Book {n}").model_dump(mode="json"),
+                    )
+                    session.add(item)
+                    await session.flush()
+                    items.append(item.id)
+                await session.commit()
+
+            async def as_user(act: Callable[[AsyncSession, User], Awaitable[str]]) -> str:
+                async with maker() as session:
+                    user = await session.get(User, uid)
+                    assert user is not None
+                    try:
+                        return await act(session, user)
+                    except Conflict:
+                        return "conflict"
+                    finally:
+                        await session.commit()
+
+            async def bulk(session: AsyncSession, user: User) -> str:
+                (result,) = await ingest.bulk_approve(session, user, [item_id])
+                return "approved" if result.outcome == "ok" else result.outcome
+
+            async def single(session: AsyncSession, user: User) -> str:
+                await ingest.approve(session, user, item_id)
+                return "approved"
+
+            async def reject(session: AsyncSession, user: User) -> str:
+                await ingest.reject(session, settings, BOX, user, item_id)
+                return "rejected"
+
+            ends = []
+            for item_id in items:
+                outcomes = await asyncio.gather(
+                    as_user(bulk), as_user(single), as_user(reject), as_user(bulk)
+                )
+                async with maker() as session:
+                    fresh = await session.get(IngestItem, item_id)
+                    assert fresh is not None
+                    organise = len(
+                        (
+                            await session.scalars(
+                                select(Job.id).where(
+                                    Job.kind == ingest.ORGANIZE,
+                                    Job.params["item_id"].as_string() == str(item_id),
+                                )
+                            )
+                        ).all()
+                    )
+                    ends.append((list(outcomes), fresh.status, organise))
+            return ends
+
+    for outcomes, status, organise in asyncio.run(run()):
+        winners = [o for o in outcomes if o != "conflict"]
+        assert len(winners) == 1, outcomes
+        if winners[0] == "approved":
+            assert status == "approved" and organise == 1
+        else:
+            assert status == "rejected" and organise == 0

@@ -5,7 +5,10 @@ Every change of an item's status is a conditional `UPDATE ... WHERE status = ...
 check, so two reviewers (or a reviewer and a job) can't both act on one item."""
 
 import asyncio
+import logging
 import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -37,8 +40,10 @@ from ..models import (
 )
 from ..security.crypto import SecretBox
 from . import jobs, library, repos
-from .auth import Conflict, InvalidInput
+from .auth import AuthError, Conflict, InvalidInput
 from .orgs import Forbidden, NotFound
+
+log = logging.getLogger(__name__)
 
 IDENTIFY = "ingest.identify"
 ORGANIZE = "ingest.organize"
@@ -335,6 +340,20 @@ async def complete(
 
 # -- review ------------------------------------------------------------------------------------
 
+# Orders for the review list. Items without a confidence (not identified yet) come last either
+# way, on every database; ties go oldest first, then by id, so pages are stable.
+_NO_CONFIDENCE = IngestItem.confidence.is_(None)
+_STABLE = (IngestItem.created_at, IngestItem.id)
+_ORDER: dict[str, tuple[Any, ...]] = {
+    "created": _STABLE,
+    "-created": (IngestItem.created_at.desc(), IngestItem.id.desc()),
+    "confidence": (_NO_CONFIDENCE, IngestItem.confidence, *_STABLE),
+    "-confidence": (_NO_CONFIDENCE, IngestItem.confidence.desc(), *_STABLE),
+    "name": (IngestItem.name, *_STABLE),
+    "-name": (IngestItem.name.desc(), *_STABLE),
+}
+SORTS = tuple(_ORDER)
+
 
 async def list_items(
     session: AsyncSession,
@@ -343,8 +362,10 @@ async def list_items(
     status: str | None = None,
     limit: int = 100,
     offset: int = 0,
+    sort: str = "created",
 ) -> tuple[list[IngestItem], int]:
-    """Items in repos the user may write to, oldest first."""
+    """Items in repos the user may write to, in `sort` order (see SORTS), oldest first by
+    default."""
     if repo_id is not None:
         repo_ids = [(await repos.access(session, user, repo_id, Permission.WRITE)).repo.id]
     else:
@@ -359,10 +380,30 @@ async def list_items(
     if status is not None:
         stmt = stmt.where(IngestItem.status == status)
     total = await session.scalar(select(func.count()).select_from(stmt.subquery()))
-    rows = await session.scalars(
-        stmt.order_by(IngestItem.created_at, IngestItem.id).limit(limit).offset(offset)
-    )
+    rows = await session.scalars(stmt.order_by(*_ORDER[sort]).limit(limit).offset(offset))
     return list(rows.all()), int(total or 0)
+
+
+async def formats_of(
+    session: AsyncSession, item_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, list[str]]:
+    """The formats of each item's book files (known once identify has run), sorted."""
+    if not item_ids:
+        return {}
+    rows = await session.execute(
+        select(IngestFile.item_id, IngestFile.format)
+        .where(
+            IngestFile.item_id.in_(item_ids),
+            IngestFile.role == "book",
+            IngestFile.format.is_not(None),
+        )
+        .distinct()
+    )
+    out: dict[uuid.UUID, set[str]] = {}
+    for item_id, fmt in rows.all():
+        if fmt:
+            out.setdefault(item_id, set()).add(fmt)
+    return {item_id: sorted(found) for item_id, found in out.items()}
 
 
 async def get_item(session: AsyncSession, user: User, item_id: uuid.UUID) -> IngestItem:
@@ -441,6 +482,95 @@ async def approve(
     )
     await session.refresh(item)
     return item, job
+
+
+BULK_LIMIT = 500
+
+
+@dataclass
+class BulkResult:
+    """What happened to one item of a bulk approval or rejection. `outcome` is ok, conflict
+    (already handled, or its status changed), not_found (or not yours to review: the two aren't
+    told apart), skipped (possible duplicates, not included) or error."""
+
+    id: uuid.UUID
+    outcome: str
+    detail: str = ""
+    status: str | None = None
+    job_id: uuid.UUID | None = None
+
+
+def _unique(ids: Sequence[uuid.UUID]) -> list[uuid.UUID]:
+    if len(ids) > BULK_LIMIT:
+        raise InvalidInput(f"at most {BULK_LIMIT} items at a time")
+    return list(dict.fromkeys(ids))
+
+
+async def _bulk_one(session: AsyncSession, user: User, item_id: uuid.UUID, act: Any) -> BulkResult:
+    """Run one item's action in its own transaction, so one failure doesn't undo the others."""
+    try:
+        result: BulkResult = await act()
+        await session.commit()
+    except NotFound:
+        await session.rollback()
+        result = BulkResult(item_id, "not_found")
+    except Conflict as exc:
+        await session.rollback()
+        result = BulkResult(item_id, "conflict", str(exc))
+    except (AuthError, Forbidden, NoRoom) as exc:
+        await session.rollback()
+        result = BulkResult(item_id, "error", str(exc))
+    except Exception:
+        await session.rollback()
+        log.exception("bulk review of an ingest item failed")
+        result = BulkResult(item_id, "error", "an unexpected error: try this item on its own")
+    await session.refresh(user)  # the commit or rollback expired it; the next item needs it
+    return result
+
+
+async def bulk_approve(
+    session: AsyncSession,
+    user: User,
+    ids: Sequence[uuid.UUID],
+    include_duplicates: bool = False,
+) -> list[BulkResult]:
+    """Approve each item with its current proposal, one by one with the same conditional update
+    as `approve`, committing each. Items with possible duplicates are skipped unless
+    `include_duplicates`. Their organise jobs queue as usual; the worker's per-kind limit decides
+    how many run at once."""
+    results: list[BulkResult] = []
+    for item_id in _unique(ids):
+
+        async def act(item_id: uuid.UUID = item_id) -> BulkResult:
+            item, _ = await _writable_item(session, user, item_id)
+            if item.status != IngestStatus.NEEDS_REVIEW:
+                raise Conflict(f"the item is {item.status}, not waiting for review")
+            if item.duplicates and not include_duplicates:
+                return BulkResult(item_id, "skipped", "it may be a duplicate", item.status)
+            done, job = await approve(session, user, item_id)
+            return BulkResult(item_id, "ok", "", done.status, job.id)
+
+        results.append(await _bulk_one(session, user, item_id, act))
+    return results
+
+
+async def bulk_reject(
+    session: AsyncSession,
+    settings: Settings,
+    box: SecretBox,
+    user: User,
+    ids: Sequence[uuid.UUID],
+) -> list[BulkResult]:
+    """Reject each item as `reject` does, one by one."""
+    results: list[BulkResult] = []
+    for item_id in _unique(ids):
+
+        async def act(item_id: uuid.UUID = item_id) -> BulkResult:
+            item = await reject(session, settings, box, user, item_id)
+            return BulkResult(item_id, "ok", "", item.status)
+
+        results.append(await _bulk_one(session, user, item_id, act))
+    return results
 
 
 REJECTABLE = (IngestStatus.UPLOADING, IngestStatus.NEEDS_REVIEW, IngestStatus.FAILED)

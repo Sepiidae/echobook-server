@@ -1185,6 +1185,156 @@
         "title": "BookPatch",
         "type": "object"
       },
+      "BulkApproval": {
+        "properties": {
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          },
+          "include_duplicates": {
+            "default": false,
+            "title": "Include Duplicates",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "BulkApproval",
+        "type": "object"
+      },
+      "BulkItemResult": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "outcome": {
+            "enum": [
+              "ok",
+              "conflict",
+              "not_found",
+              "skipped",
+              "error"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "uploading",
+                  "identifying",
+                  "needs_review",
+                  "approved",
+                  "organizing",
+                  "done",
+                  "failed",
+                  "rejected"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "id",
+          "outcome",
+          "detail",
+          "status",
+          "job_id"
+        ],
+        "title": "BulkItemResult",
+        "type": "object"
+      },
+      "BulkOutcome": {
+        "properties": {
+          "conflict": {
+            "title": "Conflict",
+            "type": "integer"
+          },
+          "error": {
+            "title": "Error",
+            "type": "integer"
+          },
+          "not_found": {
+            "title": "Not Found",
+            "type": "integer"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "integer"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/BulkItemResult"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "results",
+          "ok",
+          "conflict",
+          "not_found",
+          "skipped",
+          "error"
+        ],
+        "title": "BulkOutcome",
+        "type": "object"
+      },
+      "BulkRejection": {
+        "properties": {
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "BulkRejection",
+        "type": "object"
+      },
       "CodeRequest": {
         "properties": {
           "code": {
@@ -1633,8 +1783,21 @@
             "title": "Files",
             "type": "array"
           },
+          "formats": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Formats",
+            "type": "array"
+          },
           "has_cover": {
             "title": "Has Cover",
+            "type": "boolean"
+          },
+          "has_duplicates": {
+            "default": false,
+            "title": "Has Duplicates",
             "type": "boolean"
           },
           "id": {
@@ -1789,8 +1952,21 @@
             ],
             "title": "Expires At"
           },
+          "formats": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Formats",
+            "type": "array"
+          },
           "has_cover": {
             "title": "Has Cover",
+            "type": "boolean"
+          },
+          "has_duplicates": {
+            "default": false,
+            "title": "Has Duplicates",
             "type": "boolean"
           },
           "id": {
@@ -4399,7 +4575,7 @@
     },
     "/api/v1/ingest": {
       "get": {
-        "description": "Items in repos you may write to, oldest first. `status=needs_review` is the review\nqueue.",
+        "description": "Items in repos you may write to, oldest first unless `sort` says otherwise (`-` for\ndescending; items not yet identified come last when sorting by `confidence`).\n`status=needs_review` is the review queue; page with `limit` and `offset`.",
         "operationId": "list_items_api_v1_ingest_get",
         "parameters": [
           {
@@ -4466,6 +4642,24 @@
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "created",
+              "enum": [
+                "created",
+                "-created",
+                "confidence",
+                "-confidence",
+                "name",
+                "-name"
+              ],
+              "title": "Sort",
+              "type": "string"
             }
           }
         ],
@@ -4542,6 +4736,100 @@
           }
         ],
         "summary": "Create Upload",
+        "tags": [
+          "ingest"
+        ]
+      }
+    },
+    "/api/v1/ingest/approve": {
+      "post": {
+        "description": "Approve up to 500 items waiting for review, each with its current proposal. Each item is\nhandled on its own, as `POST /{id}/approve` would (one approval wins a race), and reported in\n`results`. Items with possible duplicates are skipped unless `include_duplicates`. Their\norganise jobs queue as usual and run a few at a time.",
+        "operationId": "bulk_approve_api_v1_ingest_approve_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkApproval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkOutcome"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Bulk Approve",
+        "tags": [
+          "ingest"
+        ]
+      }
+    },
+    "/api/v1/ingest/reject": {
+      "post": {
+        "description": "Reject up to 500 items, each as `POST /{id}/reject` would, reported in `results`.",
+        "operationId": "bulk_reject_api_v1_ingest_reject_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkRejection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkOutcome"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Bulk Reject",
         "tags": [
           "ingest"
         ]
