@@ -69,11 +69,56 @@ Never put secrets, tokens, personal data or anyone's library contents in issues,
 
 - `main` is protected. Work on a branch and open a PR with `Fixes #<n>`. Merge when the
   **CI passed** check is green.
-- Releases: bump `version` in `pyproject.toml`, then push a `v<version>` tag. **Ask the user
-  first.** A tag publishes Docker images, the MSI, deb and rpm packages, and the update feed that
-  installed servers upgrade from.
+- Releases: follow **Releases** below. Ask the maintainer before pushing any tag.
 - Never change the MSI `UpgradeCode` in `packaging/windows/`.
 - Prefer build tools that are free without conditions. Exception, decided by the maintainer on
   2027-01-01: WiX 7 (pinned, 7.0.1) under its Open Source Maintenance Fee EULA, accepted with
   `-acceptEula wix7`. The fee applies from US$10,000 a year in gross revenue; if the project or
   its owner gets near that, tell the maintainer. Don't accept any other fee EULA without asking.
+
+## Releases
+
+These rules bind everyone who makes a release: people, Claude and other bots.
+
+**Labels.** Every PR carries exactly one release-notes label: `feature`, `bug`, `security`,
+`dependencies`, `docs` or `chore`. The **PR label** workflow adds one from the branch name or
+title (`fix/...`, `docs: ...`, `Version x.y.z`) or from the issue the PR fixes, and fails when it
+can't decide: then add it (`gh pr edit <n> --add-label bug`). `.github/release.yml` maps the labels
+to the notes' sections.
+
+**What the notes contain.** Every release has detailed notes, in these sections and this order:
+Compatibility, Features, Bug fixes, Security, Other changes, Known issues, Issues closed.
+
+- Each merged PR is one plain-language line that says what changed for the user, with its PR and
+  issue links: `- Approve or reject many uploads at once (#75; fixes #74)`. Nothing is left out:
+  dependency bumps, docs and chore PRs are grouped under Other changes (as `Dependencies: ...`,
+  `Docs: ...`, `Chore: ...`).
+- The notes are built from the PRs merged between the previous tag and the new one, then edited
+  for clarity: reword lines and move misfiled ones, but don't drop or invent any.
+- **Issues closed** lists every issue closed by the release.
+- **Compatibility** states the API version (`/api/v1`; `API_VERSION_MIN`/`MAX` in `app.py`) and the oldest web,
+  desktop and mobile versions the server accepts (`min_client` in `app.py`). They come from
+  `.github/release-notes.json`: keep it in step with `app.py`.
+- **Known issues** lists the open bugs users may meet.
+- No @-mentions of anyone (the script puts any `@name` in backticks), and no secrets, hostnames or
+  personal data.
+
+**How to release.**
+
+1. Draft the notes from `main`:
+   `GH_REPO=Sepiidae/echobook-server scripts/release-notes.py --tag v<version> --head main --output docs/releases/v<version>.md`
+   (it only reads GitHub through `gh api`; `--previous <tag>` overrides the range).
+2. Open the `Version <version>` PR (label `chore`, `Fixes #<release issue>`): bump `version` in
+   `pyproject.toml`, update `.github/release-notes.json` if compatibility changed, and commit the
+   edited `docs/releases/v<version>.md` (add the version PR's own line to Other changes).
+3. Merge it, then check **as a separate step** that CI passed on `main` for the commit you will
+   tag: `gh run list -R Sepiidae/echobook-server -w ci.yml -b main -L 1 --json headSha,conclusion`.
+   Don't tag a commit whose CI is still running or failed.
+4. **Ask the maintainer before pushing the tag**, then push `v<version>`. A tag publishes Docker
+   images, the MSI, deb and rpm packages, and the update feed that installed servers upgrade from,
+   and deploys to the home cluster. The release workflow uses `docs/releases/v<version>.md` as the
+   GitHub Release body (and the website post); without that file it publishes the raw draft from
+   `scripts/release-notes.py`. Read the published release and fix it by hand if needed.
+5. Once the versions have been tested together, record the platform release in the umbrella
+   repository (`docs/releases/COMPATIBILITY.md` in
+   [Sepiidae/echobook](https://github.com/Sepiidae/echobook); its AGENTS.md explains how).
