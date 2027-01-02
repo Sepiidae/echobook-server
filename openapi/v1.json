@@ -9629,7 +9629,7 @@
     },
     "/api/v1/tts/providers/{provider_id}/sample": {
       "post": {
-        "description": "Hear a voice: a short MP3 of `text` (or a standard phrase), at most 300 characters.",
+        "description": "Hear a voice: a short MP3 of `text` (or a standard phrase), at most 300 characters. Each\nuser may ask for `ECHOBOOK_TTS_SAMPLES_PER_HOUR` new samples an hour (429 with Retry-After\nbeyond that); asking again for the same sample is served from a cache and doesn't count.",
         "operationId": "sample_api_v1_tts_providers__provider_id__sample_post",
         "parameters": [
           {

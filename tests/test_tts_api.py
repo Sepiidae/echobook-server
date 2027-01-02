@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import uuid
 from collections.abc import Iterator
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -16,13 +17,15 @@ import respx
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
+from echobook_server import migrate
 from echobook_server.app import create_app
 from echobook_server.config import Settings
-from echobook_server.db import make_engine, make_sessionmaker
-from echobook_server.models import TtsProvider
+from echobook_server.db import make_engine, make_sessionmaker, utcnow
+from echobook_server.models import Job, TtsProvider, User
 from echobook_server.security.crypto import SecretBox, load_master_key
 from echobook_server.services import tts as service
 from echobook_server.tts import FFmpeg, SpeechRequest, TTSRequestError
+from echobook_server.tts import jobs as tts_jobs
 from echobook_server.tts.testing import FakeFFmpeg, FakeSpeechClient
 
 from . import metadata_builders as b
@@ -355,3 +358,95 @@ def test_generation_with_real_ffmpeg(world: World, fakes: Fakes) -> None:
         "The Middle",
         "The End",
     ]
+
+
+def test_samples_are_rate_limited_per_user_and_cached(world: World, fakes: Fakes) -> None:
+    created = _provider(world)
+    world.client.app.state.tts_samples = service.SampleDesk(2)  # type: ignore[attr-defined]
+    url = f"/api/v1/tts/providers/{created['id']}/sample"
+
+    def ask(who: str, text: str, voice: str = "alloy") -> Any:
+        return world.client.post(url, headers=world.h(who), json={"text": text, "voice": voice})
+
+    assert ask("ann", "One.").status_code == 200
+    assert ask("ann", "Two.").status_code == 200
+    made = len(fakes.client.requests)
+    # Samples already made come from the cache, for anyone, and don't count.
+    for who in ("ann", "bob"):
+        again = ask(who, "One.")
+        assert again.status_code == 200 and again.content == b"\xff" * 512
+    assert len(fakes.client.requests) == made
+    refused = ask("ann", "Three.")
+    assert refused.status_code == 429 and int(refused.headers["Retry-After"]) > 0
+    assert ask("ann", "One.", voice="nova").status_code == 429  # another voice is a new sample
+    assert ask("bob", "Three.").status_code == 200  # limits are per user
+    assert len(fakes.client.requests) == made + 1
+    # Changing the provider makes its samples new again.
+    world.client.patch(
+        f"/api/v1/tts/providers/{created['id']}", headers=world.h("admin"), json={"model": "tts-2"}
+    )
+    assert ask("bob", "One.").status_code == 200
+    assert fakes.client.requests[-1].model == "tts-2"
+
+
+def test_the_sample_window_slides() -> None:
+    now = [0.0]
+    desk = service.SampleDesk(2, window=60, clock=lambda: now[0])
+    user = uuid.uuid4()
+    assert desk.claim(user) is None and desk.claim(user) is None
+    assert desk.claim(user) == 60
+    now[0] = 30
+    assert desk.claim(user) == 30
+    now[0] = 60.5  # both have left the window; refusals weren't counted
+    assert desk.claim(user) is None and desk.claim(user) is None
+    assert desk.claim(user) == 60
+
+
+def test_the_sweep_removes_work_no_job_will_resume(settings: Settings) -> None:
+    async def run() -> tuple[list[str], dict[str, uuid.UUID]]:
+        engine = make_engine(settings.resolved_database_url())
+        await migrate.upgrade(engine)
+        maker = make_sessionmaker(engine)
+        ids: dict[str, uuid.UUID] = {}
+        try:
+            async with maker() as session:
+                user = User(username="sweeper")
+                session.add(user)
+                await session.flush()
+                old = utcnow() - timedelta(hours=settings.failed_retention_hours + 1)
+                for name, status, finished in (
+                    ("running", "running", None),
+                    ("queued", "queued", None),
+                    ("paused", "paused", None),
+                    ("done", "done", utcnow()),
+                    ("cancelled", "cancelled", utcnow()),
+                    ("failed_recently", "failed", utcnow()),
+                    ("failed_long_ago", "failed", old),
+                ):
+                    job = Job(
+                        kind=service.JOB_KIND,
+                        owner_user_id=user.id,
+                        status=status,
+                        finished_at=finished,
+                    )
+                    session.add(job)
+                    await session.flush()
+                    ids[name] = job.id
+                await session.commit()
+            ids["deleted"] = uuid.uuid4()
+            root = settings.resolved_tts_work_dir()
+            for job_id in ids.values():
+                (root / str(job_id) / "audio").mkdir(parents=True)
+            (root / "not-a-job").mkdir()
+            return await tts_jobs.sweep(maker, settings), ids
+        finally:
+            await engine.dispose()
+
+    removed, ids = asyncio.run(run())
+    gone = {name for name, job_id in ids.items() if str(job_id) in removed}
+    assert gone == {"done", "cancelled", "failed_long_ago", "deleted"}
+    left = {p.name for p in settings.resolved_tts_work_dir().iterdir()}
+    assert left == {
+        "not-a-job",
+        *(str(ids[n]) for n in ("running", "queued", "paused", "failed_recently")),
+    }

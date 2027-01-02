@@ -156,7 +156,7 @@ async def _worker(settings: Settings, slots: int | None) -> int:
     from .jobs import Worker, default_registry
     from .security.crypto import SecretBox, load_master_key
     from .services import catalogs as catalog_service
-    from .tts import jobs as _tts_jobs  # noqa: F401 - registers the audiobook job kind
+    from .tts import jobs as tts_jobs  # registers the audiobook job kind
 
     slots = settings.workers if slots is None else slots
     if slots < 1:
@@ -204,9 +204,15 @@ async def _worker(settings: Settings, slots: int | None) -> int:
         print(f"worker {worker.id}: {slots} slots; job kinds: {kinds}", flush=True)
         worker.start()
         scheduler.start()
+        sweeper = asyncio.create_task(
+            tts_jobs.sweep_loop(maker, settings, settings.tts_sweep_seconds)
+        )
         try:
             await stop.wait()
         finally:
+            sweeper.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await sweeper
             await scheduler.stop()
             await worker.stop()  # running jobs go back to the queue for another worker
             await http.aclose()

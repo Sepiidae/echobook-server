@@ -14,21 +14,36 @@ from any message that could echo it.
 """
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import shutil
 import time
 import uuid
 from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ..config import Settings
+from ..db import utcnow
 from ..ingest.paths import safe_name
 from ..jobs import Cancelled, JobContext, JobFailed, JobInterrupted, TaskHandle, default_registry
-from ..models import Book, BookFile, BookStatus, Cover, CoverKind, Repo, TtsProvider, User
+from ..models import (
+    Book,
+    BookFile,
+    BookStatus,
+    Cover,
+    CoverKind,
+    Job,
+    JobStatus,
+    Repo,
+    TtsProvider,
+    User,
+)
 from ..security.crypto import SecretBox
 from ..services import ingest as ingest_service
 from ..services import library
@@ -400,3 +415,56 @@ async def _generate(run: Run) -> dict[str, Any]:
 async def _text_step(run: Run) -> dict[str, Any]:
     chapters = await _chapters(run)
     return {"chapters": len(chapters), "characters": sum(len(c["text"]) for c in chapters)}
+
+
+# -- scratch space -----------------------------------------------------------------------------
+
+
+async def sweep(maker: async_sessionmaker[AsyncSession], settings: Settings) -> list[str]:
+    """Remove work directories no job will resume: the job is gone, done, cancelled, or failed
+    longer ago than a failed job may be retried (`failed_retention_hours`). Each server process
+    sweeps its own `tts_work_dir` (it may be local to the machine). Returns what it removed."""
+    root = settings.resolved_tts_work_dir()
+    if not root.is_dir():
+        return []
+    names: dict[uuid.UUID, Path] = {}
+    for path in await asyncio.to_thread(lambda: list(root.iterdir())):
+        try:
+            names[uuid.UUID(path.name)] = path
+        except ValueError:
+            continue  # not ours
+    if not names:
+        return []
+    cutoff = utcnow() - timedelta(hours=settings.failed_retention_hours)
+    async with maker() as session:
+        rows = (
+            await session.execute(
+                select(Job.id, Job.status, Job.finished_at).where(Job.id.in_(list(names)))
+            )
+        ).all()
+    found = {row.id: row for row in rows}
+    removed = []
+    for job_id, path in names.items():
+        row = found.get(job_id)
+        stale = (
+            row is None
+            or row.status in (JobStatus.DONE, JobStatus.CANCELLED)
+            or (
+                row.status == JobStatus.FAILED
+                and (row.finished_at is None or row.finished_at < cutoff)
+            )
+        )
+        if stale:
+            await asyncio.to_thread(shutil.rmtree, path, True)
+            removed.append(path.name)
+    return removed
+
+
+async def sweep_loop(
+    maker: async_sessionmaker[AsyncSession], settings: Settings, every: float
+) -> None:
+    """Sweep the work directory every `every` seconds, for as long as the process runs."""
+    while True:
+        with contextlib.suppress(Exception):
+            await sweep(maker, settings)
+        await asyncio.sleep(every)

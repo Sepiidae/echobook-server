@@ -24,6 +24,7 @@ from echobook_server.library.metadata import BookMetadata
 from echobook_server.models import (
     Book,
     Bookmark,
+    BookStatus,
     IngestItem,
     IngestStatus,
     Job,
@@ -35,7 +36,7 @@ from echobook_server.models import (
 )
 from echobook_server.security.crypto import SecretBox
 from echobook_server.security.tokens import TokenIssuer
-from echobook_server.services import auth, ingest, jobs, opds, reading, repos
+from echobook_server.services import auth, ingest, jobs, opds, reading, repos, tts
 from echobook_server.services.auth import Conflict
 
 PASSWORD = "correct horse battery"
@@ -675,3 +676,58 @@ def test_a_bookmark_sent_twice_at_once_is_saved_once(database_url: str, tmp_path
 
     created, count = asyncio.run(run())
     assert created.count(True) == 1 and count == 1
+
+
+def test_racing_audiobook_requests_queue_one_job(
+    database_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Several requests to make a book's audiobook at once: one job is queued, the rest get
+    Conflict. Each request dawdles between its check and its insert, as a slow one would."""
+    check = tts.active_job
+
+    async def slow_check(*args: Any, **kwargs: Any) -> Any:
+        found = await check(*args, **kwargs)
+        await asyncio.sleep(0.1)
+        return found
+
+    monkeypatch.setattr(tts, "active_job", slow_check)
+
+    async def run() -> tuple[list[str], int]:
+        async with world(database_url) as (maker, _):
+            uid, repo_id = await _ingest_world(maker, tmp_path / "shelf")
+            async with maker() as session:
+                book = Book(
+                    repo_id=repo_id,
+                    folder="A Book",
+                    status=BookStatus.READY,
+                    title="A Book",
+                    sort_title="book",
+                )
+                session.add(book)
+                await session.commit()
+
+            async def start() -> str:
+                async with maker() as session:
+                    user = await session.get(User, uid)
+                    fresh = await session.get(Book, book.id)
+                    assert user is not None and fresh is not None
+                    try:
+                        await tts.enqueue_generation(
+                            session, user, fresh, {"book_id": str(book.id)}
+                        )
+                        return "queued"
+                    except Conflict:
+                        return "conflict"
+                    finally:
+                        await session.commit()
+
+            outcomes = await _all(6, start)
+            async with maker() as session:
+                queued = len(
+                    (await session.scalars(select(Job.id).where(Job.kind == tts.JOB_KIND))).all()
+                )
+            return outcomes, queued
+
+    outcomes, queued = asyncio.run(run())
+    assert outcomes.count("queued") == 1 and outcomes.count("conflict") == 5
+    assert queued == 1

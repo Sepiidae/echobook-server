@@ -36,7 +36,7 @@ from .security.crypto import SecretBox, load_master_key
 from .services import catalogs as catalog_service
 from .services.auth import load_issuer
 from .services.dlna import LibraryProvider
-from .tts import jobs as tts_jobs  # noqa: F401 - registers the audiobook job kind
+from .tts import jobs as tts_jobs  # registers the audiobook job kind
 
 API_VERSION_MIN = 1
 API_VERSION_MAX = 1
@@ -97,6 +97,7 @@ def create_app(
         app.state.backup_scheduler = None
         cleanup = None
         refresh = None
+        sweeper = None
         if await migrate.current_revision(engine) == migrate.head_revision():
             async with maker() as session:
                 app.state.issuer = await load_issuer(session, box)
@@ -127,13 +128,16 @@ def create_app(
                 refresh = asyncio.create_task(
                     catalog_jobs.refresh_loop(maker, box, hours, min(3600.0, hours * 3600))
                 )
+            sweeper = asyncio.create_task(
+                tts_jobs.sweep_loop(maker, settings, settings.tts_sweep_seconds)
+            )
         # Setting-gated: off unless ECHOBOOK_DLNA_ENABLED; each repo opts in too.
         app.state.dlna_provider = LibraryProvider(settings, maker, box)
         app.state.dlna = await dlna.start_if_enabled(settings, master_key, app.state.dlna_provider)
         try:
             yield
         finally:
-            for loop in (cleanup, refresh):
+            for loop in (cleanup, refresh, sweeper):
                 if loop is not None:
                     loop.cancel()
                     with contextlib.suppress(asyncio.CancelledError):

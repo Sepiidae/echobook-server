@@ -8,8 +8,10 @@ import asyncio
 import contextlib
 import shutil
 import tempfile
+import time
 import uuid
-from collections.abc import AsyncIterator, Sequence
+from collections import OrderedDict, deque
+from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -25,6 +27,7 @@ from ..models import (
     FINISHED,
     Book,
     BookFile,
+    BookStatus,
     Job,
     Permission,
     Repo,
@@ -36,7 +39,7 @@ from ..security.crypto import SecretBox
 from ..tts import Chapter, Estimate, FFmpeg, OpenAISpeechClient, SpeechClient, estimate
 from ..tts.extract import SUPPORTED, Detected, UnsupportedBook, detect_chapters
 from ..tts.text import DEFAULT_MAX_CHARS
-from . import library
+from . import jobs, library
 from .auth import Conflict, InvalidInput
 from .orgs import NotFound
 
@@ -382,13 +385,36 @@ def apply_choices(found: Detected, choices: Sequence[Choice] | None) -> list[tup
     return result
 
 
-async def active_job(session: AsyncSession, book: Book) -> Job | None:
-    rows = await session.scalars(
-        select(Job).where(
-            Job.kind == JOB_KIND, Job.repo_id == book.repo_id, Job.status.not_in(FINISHED)
-        )
+async def active_job(session: AsyncSession, book: Book, lock: bool = False) -> Job | None:
+    """The book's unfinished audiobook job, if any. With `lock`, a locking read (it sees what
+    other transactions committed, even under MariaDB's repeatable read)."""
+    query = select(Job).where(
+        Job.kind == JOB_KIND, Job.repo_id == book.repo_id, Job.status.not_in(FINISHED)
     )
+    if lock:
+        query = query.with_for_update()
+    rows = await session.scalars(query.execution_options(populate_existing=True))
     return next((j for j in rows if (j.params or {}).get("book_id") == str(book.id)), None)
+
+
+async def enqueue_generation(
+    session: AsyncSession, user: User, book: Book, params: dict[str, Any]
+) -> Job:
+    """Queue the book's audiobook job, unless one is queued or running (Conflict). The book's
+    row lock is taken first, so two requests for one book check one after the other: the second
+    sees the first's job. The caller commits, which releases the lock."""
+    if not await library.lock_book(session, book.id, BookStatus.READY):
+        raise NotFound()
+    if await active_job(session, book, lock=True) is not None:
+        raise Conflict("an audiobook is being made for this book already")
+    return await jobs.enqueue(
+        session,
+        JOB_KIND,
+        user,
+        params,
+        repo_id=book.repo_id,
+        message=f"Audiobook: {book.title}"[:255],
+    )
 
 
 async def writable_book(session: AsyncSession, user: User, book_id: uuid.UUID) -> Book:
@@ -432,3 +458,59 @@ def job_params(book: Book, chosen: Plan, choices: Sequence[Choice] | None) -> di
             {"index": c.index, "title": c.title, "include": c.include} for c in choices or ()
         ],
     }
+
+
+# -- voice samples -----------------------------------------------------------------------------
+
+
+class SampleDesk:
+    """Voice samples cost the admin money, so each user may ask for `limit` new ones per
+    `window` seconds, and samples already made (same provider settings, voice, speed and text)
+    are served from a small in-memory cache without counting. Per server process: with several
+    replicas each keeps its own count. Checks and records happen without an await in between,
+    so concurrent requests in one process can't both slip under the limit."""
+
+    def __init__(
+        self,
+        limit: int,
+        window: float = 3600.0,
+        max_bytes: int = 32 * 1024 * 1024,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.limit = limit
+        self.window = window
+        self.max_bytes = max_bytes
+        self.clock = clock
+        self._asked: dict[uuid.UUID, deque[float]] = {}
+        self._cache: OrderedDict[tuple[Any, ...], bytes] = OrderedDict()
+        self._bytes = 0
+
+    @staticmethod
+    def key(provider: TtsProvider, voice: str, speed: float, text: str) -> tuple[Any, ...]:
+        return (provider.id, provider.updated_at, provider.model, voice, speed, text)
+
+    def cached(self, key: tuple[Any, ...]) -> bytes | None:
+        audio = self._cache.get(key)
+        if audio is not None:
+            self._cache.move_to_end(key)
+        return audio
+
+    def claim(self, user_id: uuid.UUID) -> float | None:
+        """Count a new sample for the user, or the seconds to wait when they've had enough."""
+        now = self.clock()
+        asked = self._asked.setdefault(user_id, deque())
+        while asked and asked[0] <= now - self.window:
+            asked.popleft()
+        if len(asked) >= self.limit:
+            return max(1.0, asked[0] + self.window - now)
+        asked.append(now)
+        return None
+
+    def keep(self, key: tuple[Any, ...], audio: bytes) -> None:
+        if len(audio) > self.max_bytes // 4 or key in self._cache:
+            return
+        self._cache[key] = audio
+        self._bytes += len(audio)
+        while self._bytes > self.max_bytes:
+            _, dropped = self._cache.popitem(last=False)
+            self._bytes -= len(dropped)

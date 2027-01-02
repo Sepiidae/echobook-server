@@ -16,9 +16,8 @@ from pydantic import BaseModel, Field
 
 from ..config import Settings
 from ..models import Permission, TtsPreference, TtsProvider, User
-from ..services import ingest, jobs, library
+from ..services import ingest, library
 from ..services import tts as service
-from ..services.auth import Conflict
 from ..tts import SpeechRequest, TTSError
 from ..tts.extract import Detection
 from .deps import AdminUser, Box, CurrentUser, Session
@@ -264,26 +263,52 @@ async def check_provider(
     responses={200: {"content": {"audio/mpeg": {}}, "description": "MP3 audio"}},
 )
 async def sample(
-    provider_id: uuid.UUID, body: SampleRequest, user: CurrentUser, session: Session, box: Box
+    provider_id: uuid.UUID,
+    body: SampleRequest,
+    request: Request,
+    user: CurrentUser,
+    session: Session,
+    box: Box,
 ) -> Response:
-    """Hear a voice: a short MP3 of `text` (or a standard phrase), at most 300 characters."""
+    """Hear a voice: a short MP3 of `text` (or a standard phrase), at most 300 characters. Each
+    user may ask for `ECHOBOOK_TTS_SAMPLES_PER_HOUR` new samples an hour (429 with Retry-After
+    beyond that); asking again for the same sample is served from a cache and doesn't count."""
     async with service_errors(session):
         row = await service.get_provider(session, provider_id, enabled_only=True)
         voice, speed, _ = await service.choose_voice(
             session, user, row, body.voice, body.speed, True
         )
-    client = service.client_for(row, box)
-    try:
-        audio = await client.synthesize(
-            SpeechRequest(
-                model=row.model, voice=voice, input=body.text.strip() or SAMPLE_PHRASE, speed=speed
+    text = body.text.strip() or SAMPLE_PHRASE
+    desk = _sample_desk(request)
+    key = desk.key(row, voice, speed, text)
+    audio = desk.cached(key)
+    if audio is None:
+        wait = desk.claim(user.id)
+        if wait is not None:
+            raise HTTPException(
+                status.HTTP_429_TOO_MANY_REQUESTS,
+                "you've heard enough samples for now: try again later",
+                headers={"Retry-After": str(int(wait))},
             )
-        )
-    except TTSError:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "the provider didn't answer") from None
-    finally:
-        await service.close_client(client)
-    return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+        client = service.client_for(row, box)
+        try:
+            audio = await client.synthesize(
+                SpeechRequest(model=row.model, voice=voice, input=text, speed=speed)
+            )
+        except TTSError:
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, "the provider didn't answer") from None
+        finally:
+            await service.close_client(client)
+        desk.keep(key, audio)
+    return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "private, no-store"})
+
+
+def _sample_desk(request: Request) -> service.SampleDesk:
+    desk: service.SampleDesk | None = getattr(request.app.state, "tts_samples", None)
+    if desk is None:
+        desk = service.SampleDesk(_settings(request).tts_samples_per_hour)
+        request.app.state.tts_samples = desk
+    return desk
 
 
 # -- preferences -------------------------------------------------------------------------------
@@ -422,15 +447,8 @@ async def generate(
         if not out.fits:
             raise ingest.NoRoom("the audiobook won't fit in the space left in your storage quota")
         book = await service.writable_book(session, user, book_id)
-        if await service.active_job(session, book) is not None:
-            raise Conflict("an audiobook is being made for this book already")
-        job = await jobs.enqueue(
-            session,
-            service.JOB_KIND,
-            user,
-            service.job_params(book, chosen, choices),
-            repo_id=book.repo_id,
-            message=f"Audiobook: {book.title}"[:255],
+        job = await service.enqueue_generation(
+            session, user, book, service.job_params(book, chosen, choices)
         )
     await session.commit()
     if request.app.state.worker is not None:
