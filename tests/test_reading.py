@@ -892,3 +892,99 @@ def test_a_map_too_large_to_store_fails_the_job_clearly(
     assert job["status"] == "failed"
     assert "too large to store" in job["message"]
     assert world.client.get(f"/api/v1/books/{book}/sync", headers=world.h("ann")).status_code == 404
+
+
+# -- the Continue shelf: hiding, and a bar each for reading and listening ----------------------
+
+
+def hide(world: World, book: str, who: str = "ann") -> Any:
+    return world.client.delete(f"/api/v1/me/continue/{book}", headers=world.h(who))
+
+
+def shelf(world: World, who: str = "ann") -> list[str]:
+    items = world.client.get("/api/v1/me/continue", headers=world.h(who)).json()
+    return [i["book"]["id"] for i in items]
+
+
+def test_hiding_from_continue_until_the_next_save(world: World) -> None:
+    book = world.add_book([("a.epub", overlay_epub())])
+    other = world.add_book([("b.epub", b.epub2())], title="Other")
+    assert hide(world, book).status_code == 404  # nothing to hide yet
+    saved = put(world, book, locator=EPUB_LOC, percent=0.4).json()
+    put(world, other, locator=EPUB_LOC, percent=0.1)
+    assert shelf(world) == [other, book]
+
+    since = world.client.get("/api/v1/me/progress", headers=world.h("ann"))
+    cursor = since.headers["EchoBook-Cursor"]
+    assert hide(world, book).status_code == 204
+    assert hide(world, book).status_code == 204  # again: no change
+    assert shelf(world) == [other]
+    row = world.client.get(f"/api/v1/books/{book}/progress", headers=world.h("ann")).json()
+    assert row["hidden_at"] == row["updated_at"] and row["updated_at"] > saved["updated_at"]
+    assert row["percent"] == 0.4  # the place itself is kept
+    # Other devices learn of it.
+    changes = world.client.get(
+        "/api/v1/me/progress", params={"since": cursor}, headers=world.h("ann")
+    ).json()
+    assert any(c["book_id"] == book and c["hidden_at"] for c in changes)
+
+    # A device still on the old base is told about the hide, then its save brings it back.
+    stale = put(world, book, locator=EPUB_LOC, percent=0.5, base_updated_at=saved["updated_at"])
+    assert stale.status_code == 409 and stale.json()["current"]["hidden_at"]
+    back = put(
+        world,
+        book,
+        locator={"type": "audio", "ms": 5},
+        percent=0.5,
+        base_updated_at=row["updated_at"],
+    )
+    assert back.status_code == 200 and back.json()["hidden_at"] is None
+    assert shelf(world) == [book, other]
+
+    # Personal, and only for books you can read.
+    assert hide(world, book, "bob").status_code == 404
+    world.share("bob", "read")
+    assert hide(world, book, "bob").status_code == 404  # bob has no progress of his own
+    assert shelf(world) == [book, other]
+
+
+def test_continue_has_a_bar_for_reading_and_one_for_listening(world: World) -> None:
+    book = world.add_book([("Book/a.epub", overlay_epub()), ("Book/book.m4b", b.m4b())])
+    length = (
+        sum(f["duration_ms"] or 0 for f in world.book(book)["files"] if f["format"] == "m4b") / 1000
+    )
+    assert length > 0
+    first = put(world, book, locator=EPUB_LOC, percent=0.25).json()
+    assert (first["read_fraction"], first["listen_fraction"]) == (0.25, None)
+    # Listening moves the listening bar and leaves the reading one where it was.
+    second = put(
+        world,
+        book,
+        locator={"type": "audio", "ms": 1000},
+        percent=0.9,
+        audio_total_seconds=length / 2,
+        base_updated_at=first["updated_at"],
+    ).json()
+    assert second["read_fraction"] == 0.25
+    assert abs(second["listen_fraction"] - 0.5) < 1e-6
+    # Reading again keeps the listening bar.
+    third = put(
+        world, book, locator=EPUB_LOC, percent=0.3, base_updated_at=second["updated_at"]
+    ).json()
+    assert third["read_fraction"] == 0.3 and abs(third["listen_fraction"] - 0.5) < 1e-6
+    # A client may say outright; out of range is refused.
+    fourth = put(
+        world,
+        book,
+        percent=0.3,
+        read_fraction=0.31,
+        listen_fraction=0.6,
+        base_updated_at=third["updated_at"],
+    ).json()
+    assert (fourth["read_fraction"], fourth["listen_fraction"]) == (0.31, 0.6)
+    bad = put(world, book, listen_fraction=1.5, base_updated_at=fourth["updated_at"])
+    assert bad.status_code == 422
+    (item,) = world.client.get("/api/v1/me/continue", headers=world.h("ann")).json()
+    assert item["progress"]["read_fraction"] == 0.31
+    assert item["progress"]["listen_fraction"] == 0.6
+    assert item["book"]["formats"] == ["epub", "m4b"]

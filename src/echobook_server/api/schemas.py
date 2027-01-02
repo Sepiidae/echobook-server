@@ -623,6 +623,9 @@ class ProgressIn(BaseModel):
     audio_total_seconds: float | None = Field(default=None, ge=0)
     # Only used when the access token names no device (the device name it signed in with).
     device_name: str | None = Field(default=None, max_length=128)
+    # The Continue bars, if the client knows better than the server can derive (see ProgressOut).
+    read_fraction: float | None = Field(default=None, ge=0.0, le=1.0)
+    listen_fraction: float | None = Field(default=None, ge=0.0, le=1.0)
 
 
 class ProgressOut(BaseModel):
@@ -634,6 +637,14 @@ class ProgressOut(BaseModel):
     audio_file_id: uuid.UUID | None
     audio_seconds: float | None
     audio_total_seconds: float | None
+    # The two Continue bars, 0..1, null until known. Each is kept when a save only moves the
+    # other. Reading: `read_fraction` sent, else `percent` of a save with an epub, pdf or comic
+    # locator. Listening: `listen_fraction` sent, else `audio_total_seconds` over the book's
+    # audio length, else `percent` of a save with an audio locator.
+    read_fraction: float | None = None
+    listen_fraction: float | None = None
+    # Hidden from Continue (DELETE /me/continue/{book_id}) until the next save, which clears it.
+    hidden_at: datetime | None = None
     device_name: str
     updated_at: datetime  # set by the server; send it back as base_updated_at
 
