@@ -9,7 +9,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, Float, ForeignKey, Index, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Double, ForeignKey, Index, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..db import Base, IdMixin, utcnow
@@ -32,16 +32,16 @@ class ReadingProgress(IdMixin, Base):
     # key: a file can be replaced, and the position should survive as far as it can.
     file_id: Mapped[uuid.UUID | None]
     locator: Mapped[dict[str, Any] | None] = mapped_column(JSON)  # opaque to the server
-    percent: Mapped[float] = mapped_column(Float, default=0.0)  # 0..1 through the whole book
+    percent: Mapped[float] = mapped_column(Double, default=0.0)  # 0..1 through the whole book
     # Listening, when known: seconds into `audio_file_id`, and into the whole audiobook.
     audio_file_id: Mapped[uuid.UUID | None]
-    audio_seconds: Mapped[float | None] = mapped_column(Float)
-    audio_total_seconds: Mapped[float | None] = mapped_column(Float)
+    audio_seconds: Mapped[float | None] = mapped_column(Double)
+    audio_total_seconds: Mapped[float | None] = mapped_column(Double)
     finished: Mapped[bool] = mapped_column(default=False)
     # The two Continue bars, each kept when a save only says where the other is: how far
     # through the text (0..1) and through the audio (0..1). Null until known.
-    read_fraction: Mapped[float | None] = mapped_column(Float)
-    listen_fraction: Mapped[float | None] = mapped_column(Float)
+    read_fraction: Mapped[float | None] = mapped_column(Double)
+    listen_fraction: Mapped[float | None] = mapped_column(Double)
     # Hidden from Continue until the next save (which clears it). Stamped with updated_at, so
     # other devices learn of it through `?since=`.
     hidden_at: Mapped[datetime | None]

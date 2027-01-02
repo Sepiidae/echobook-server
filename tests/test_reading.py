@@ -335,6 +335,23 @@ def test_progress_round_trip_and_conflicts(world: World) -> None:
     }
 
 
+def test_positions_keep_double_precision(world: World) -> None:
+    """Positions round-trip exactly on every database. MariaDB's FLOAT is single precision and
+    turned 9000.125 seconds into 9000.12 (#93)."""
+    book = world.add_book([("a.epub", overlay_epub())])
+    exact = {
+        "percent": 0.123456789,
+        "audio_seconds": 9000.125,
+        "audio_total_seconds": 123456.789,
+        "read_fraction": 0.987654321,
+        "listen_fraction": 0.0729166,
+    }
+    saved = put(world, book, locator=EPUB_LOC, base_updated_at=None, **exact)
+    assert saved.status_code == 200, saved.text
+    got = world.client.get(f"/api/v1/books/{book}/progress", headers=world.h("ann")).json()
+    assert {name: got[name] for name in exact} == exact
+
+
 def test_progress_device_name_comes_from_the_sign_in(world: World) -> None:
     from .helpers import login
     from .test_ingest import PASSWORD
