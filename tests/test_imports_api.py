@@ -1007,7 +1007,8 @@ def test_imported_progress_reaches_reading_progress_newest_wins(world: World) ->
             break
         time.sleep(0.05)
     got = mine()
-    assert got["percent"] == 0.25 and got["audio_seconds"] == 9000.125
+    # MariaDB's FLOAT is single precision, so allow a few milliseconds.
+    assert got["percent"] == 0.25 and got["audio_seconds"] == pytest.approx(9000.125, abs=0.01)
     assert got["locator"] == {"type": "epub", "cfi": "epubcfi(/6/14!/4/2/1:0)"}
     assert got["device_name"] == "Import"
 

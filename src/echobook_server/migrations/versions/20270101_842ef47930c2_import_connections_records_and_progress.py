@@ -1,7 +1,7 @@
 """import connections, records and progress (imports from other library servers)
 
 Revision ID: 842ef47930c2
-Revises: 17becee38511
+Revises: 8fcc9c921472
 Create Date: 2027-01-01 19:30:38.557243
 """
 
@@ -13,7 +13,7 @@ from alembic import op
 import echobook_server.db
 
 revision: str = "842ef47930c2"
-down_revision: str | None = "17becee38511"
+down_revision: str | None = "8fcc9c921472"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
