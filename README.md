@@ -1,11 +1,71 @@
 # EchoBook server
 
-The REST API for [EchoBook](https://github.com/Sepiidae/echobook), a self-hosted library manager for
-ebooks and audiobooks. It handles uploads, metadata extraction and review, organization into
-`repo / author / series / book`, users, groups, organizations, sharing, storage and backups.
+EchoBook exists to give people a great reading experience, a great listening experience, and the
+two together, whatever their eyes, ears or devices. This server is the part that keeps your
+library in order: it takes in your ebooks and audiobooks, reads their metadata and covers, lets you
+review them, files them as `repo / author / series / book` on storage you control, and hands them
+to the [web](https://github.com/Sepiidae/echobook-web) and
+[desktop and Android](https://github.com/Sepiidae/echobook-clients) apps. It runs on your own
+hardware, and your books stay yours. Using it is a choice, never a condition: the apps also work
+with the library server you already run. Why we build it: [the EchoBook
+Manifesto](https://github.com/Sepiidae/echobook/blob/main/MANIFESTO.md). User guides are in
+[echobook/docs/guide](https://github.com/Sepiidae/echobook/tree/main/docs/guide).
 
-> **Status:** scaffolding (milestone M0). The plan is in
-> [echobook/docs/ARCHITECTURE.md](https://github.com/Sepiidae/echobook/blob/main/docs/ARCHITECTURE.md).
+## Features
+
+**Available now**
+
+- **Accounts:** a first-run setup that creates the administrator (or `echobook admin create`),
+  username and password sign-in (argon2id), two-factor sign-in with an authenticator app and
+  recovery codes, a list of signed-in devices you can sign out, and a lockout after repeated
+  failed attempts.
+- **Users, organizations and groups:** administrators add users; organizations have owners,
+  admins and members, can hold groups, and can require two-factor sign-in.
+- **Storage you control:** administrators add storage locations (folders on the server) and give
+  users, groups or organizations space on them, with quotas. Users get no storage until an
+  administrator grants it.
+- **Repos:** libraries owned by a person or an organization, with a folder layout you can change,
+  optional auto-approve, and sharing with people or groups (read, add and edit, or manage).
+- **Uploads:** resumable chunked uploads of EPUB, PDF, MOBI, CBZ, CBR, CB7, M4B, M4A, MP3, FLAC,
+  Ogg and Opus. Formats are detected by content, and zips of audio files are unpacked.
+- **Metadata and covers:** extracted from the files (OPF, PDF info, ComicInfo, ID3 and MP4 tags,
+  file names), with a confidence score and duplicate detection (same file, same ISBN, or same
+  title and author).
+- **Review:** edit, approve or reject each upload, attach files to a book you already have (say,
+  the audiobook of an ebook), or approve and reject in bulk.
+- **Organised on disk:** approved books are filed by the repo's folder layout with a
+  Calibre-compatible `metadata.opf` and the cover beside them, and edits rewrite the sidecar.
+- **Browsing and streaming:** books, authors and series per repo, with search, filters and
+  sorting; file downloads with HTTP Range, so audio can seek.
+- **Job queue:** uploads, organising and backups run as jobs that survive restarts, with live
+  progress (Server-Sent Events) and pause, resume, retry, cancel and reorder.
+- **Backups and moving databases:** daily backups (on by default), a portable format that
+  restores into SQLite, PostgreSQL or MariaDB, and `echobook db migrate` to move between them.
+- **Public-domain catalogs:** search and browse Project Gutenberg, Standard Ebooks and LibriVox,
+  and add a book to a repo in one step, with the catalog's metadata and attribution. It is then
+  filed like any upload: reviewed, or approved automatically where the repo allows it.
+  Administrators can turn each catalog off. Available through the API today; the web client's
+  Discover page is in progress.
+- **DLNA:** TVs, speakers and DLNA apps on your local network can browse and play shared repos.
+  Off by default, at two levels (see below).
+- **Install your way:** Docker image (amd64 and arm64), deb and rpm with a systemd service, and a
+  Windows MSI that installs a service.
+
+**Coming soon** (in open pull requests)
+
+- Reading progress, bookmarks and highlights kept in step on every device, and read-along sync
+  maps built from EPUB 3 Media Overlays ([#76](https://github.com/Sepiidae/echobook-server/pull/76)).
+- Audiobook generation from EPUB and PDF with an OpenAI-compatible text-to-speech provider you
+  choose, with chapter review and cost estimates
+  ([#80](https://github.com/Sepiidae/echobook-server/pull/80)).
+- Imports from Audiobookshelf, Calibre, Kavita, Komga, BookLore and Storyteller
+  ([#82](https://github.com/Sepiidae/echobook-server/pull/82)).
+
+**Planned** (see the [plan](https://github.com/Sepiidae/echobook/blob/main/docs/ARCHITECTURE.md))
+
+- An OPDS feed for ebook reader apps, and WebDAV.
+- Passkeys and single sign-on (OIDC), and cloud storage (S3, GCS, SFTP, Google Drive, Azure).
+- Online metadata lookups, forced alignment for read-along, and building ebooks from scans (OCR).
 
 ## Run it
 
