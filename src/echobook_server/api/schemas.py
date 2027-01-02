@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..library.metadata import BookMetadata, Contributor, RoleName
 
@@ -583,3 +583,186 @@ class SeriesOut(BaseModel):
 class SeriesPage(BaseModel):
     items: list[SeriesOut]
     total: int
+
+
+# -- reading and listening ---------------------------------------------------------------------
+
+
+class Locator(BaseModel):
+    """A place in a book, stored as sent (at most 4 KB). Only `type` is checked. Conventions:
+    epub `{type, href, progression, total_progression, fragment?, char?}` (`char`: character
+    offset in the spine item's plain text, as the native apps' "spine:offset" locators count it);
+    pdf and comic `{type, page}` (1-based); audio `{type, file_id, ms}`. Other fields are kept."""
+
+    model_config = ConfigDict(extra="allow")
+
+    type: Literal["epub", "pdf", "comic", "audio"]
+    href: str | None = None
+    progression: float | None = None
+    total_progression: float | None = None
+    fragment: str | None = None
+    char: int | None = None
+    spine: int | None = None
+    page: int | None = None
+    file_id: uuid.UUID | None = None
+    ms: int | None = None
+
+
+class ProgressIn(BaseModel):
+    """Where the user is. `base_updated_at` is the `updated_at` of the progress this device last
+    saw (null if it has seen none); if the server has a newer one, the answer is 409 with it."""
+
+    file_id: uuid.UUID | None = None
+    locator: Locator | None = None
+    percent: float = Field(default=0.0, ge=0.0, le=1.0)  # through the whole book
+    base_updated_at: datetime | None = None
+    finished: bool = False
+    # Listening, when known: seconds into `audio_file_id` and into the whole audiobook.
+    audio_file_id: uuid.UUID | None = None
+    audio_seconds: float | None = Field(default=None, ge=0)
+    audio_total_seconds: float | None = Field(default=None, ge=0)
+    # Only used when the access token names no device (the device name it signed in with).
+    device_name: str | None = Field(default=None, max_length=128)
+
+
+class ProgressOut(BaseModel):
+    book_id: uuid.UUID
+    file_id: uuid.UUID | None
+    locator: dict[str, Any] | None
+    percent: float
+    finished: bool
+    audio_file_id: uuid.UUID | None
+    audio_seconds: float | None
+    audio_total_seconds: float | None
+    device_name: str
+    updated_at: datetime  # set by the server; send it back as base_updated_at
+
+
+class ProgressConflict(BaseModel):
+    detail: str
+    current: ProgressOut
+
+
+class ContinueBook(BaseModel):
+    id: uuid.UUID
+    repo_id: uuid.UUID
+    title: str
+    subtitle: str | None
+    contributors: list[PersonOut]
+    formats: list[str]
+    duration_ms: int | None
+    has_cover: bool
+
+
+class ContinueItem(BaseModel):
+    book: ContinueBook
+    progress: ProgressOut
+
+
+class BookmarkIn(BaseModel):
+    """A bookmark (`locator`) or a highlight (`locator` to `end_locator`, with its `text`). A
+    client may pick the `id` (a UUID) for one made offline; sending it again is harmless."""
+
+    id: uuid.UUID | None = None
+    kind: Literal["bookmark", "highlight"] = "bookmark"
+    file_id: uuid.UUID | None = None
+    locator: Locator | None = None
+    end_locator: Locator | None = None
+    text: str | None = Field(default=None, max_length=10_000)
+    note: str | None = Field(default=None, max_length=10_000)
+    color: str | None = Field(default=None, max_length=16)  # #rrggbb or yellow, green, ...
+
+
+class BookmarkPatch(BaseModel):
+    """Omitted fields stay as they are. With `base_updated_at`, the change applies only if the
+    bookmark hasn't changed since (else 409 with the current one)."""
+
+    kind: Literal["bookmark", "highlight"] | None = None
+    file_id: uuid.UUID | None = None
+    locator: Locator | None = None
+    end_locator: Locator | None = None
+    text: str | None = Field(default=None, max_length=10_000)
+    note: str | None = Field(default=None, max_length=10_000)
+    color: str | None = Field(default=None, max_length=16)
+    base_updated_at: datetime | None = None
+
+
+class BookmarkOut(BaseModel):
+    id: uuid.UUID
+    book_id: uuid.UUID
+    kind: Literal["bookmark", "highlight"]
+    file_id: uuid.UUID | None
+    locator: dict[str, Any] | None
+    end_locator: dict[str, Any] | None
+    text: str | None
+    note: str | None
+    color: str | None
+    created_at: datetime
+    updated_at: datetime
+    deleted: bool  # a tombstone: only in `since` listings
+    deleted_at: datetime | None
+
+
+class BookmarkConflict(BaseModel):
+    detail: str
+    current: BookmarkOut
+
+
+class SyncAudio(BaseModel):
+    file_id: uuid.UUID
+    entry: str | None = None  # audio inside the EPUB (Media Overlays): fetch it via /entries/
+    ms: int
+    end_ms: int | None = None
+
+
+class SyncText(BaseModel):
+    file_id: uuid.UUID
+    href: str | None = None  # the spine item's entry path in the EPUB
+    spine: int | None = None
+    fragment: str | None = None  # Media Overlays: the element id
+    char: int | None = None  # generated audio: plain-text character range in the spine item
+    char_end: int | None = None
+    page: int | None = None  # PDFs and comics (1-based), for later sources
+
+
+class SyncAnchor(BaseModel):
+    audio: SyncAudio
+    text: SyncText
+
+
+class SyncTrack(BaseModel):
+    file_id: uuid.UUID
+    entry: str | None = None
+
+
+class SyncChapter(BaseModel):
+    spine: int
+    href: str
+    text_length: int  # the server's count, so clients can scale `char` if theirs differs
+
+
+class SyncMapOut(BaseModel):
+    """The read-along map (ADR 0005). Anchors are sorted by audio time across `tracks`."""
+
+    version: int
+    source: Literal["media_overlay", "generated"]
+    confidence: str
+    book_id: uuid.UUID
+    text_file_id: uuid.UUID
+    generated_at: datetime
+    tracks: list[SyncTrack]
+    anchors: list[SyncAnchor]
+    chapters: list[SyncChapter] = Field(default_factory=list)
+
+
+class SyncQueued(BaseModel):
+    job_id: uuid.UUID
+
+
+class ComicPage(BaseModel):
+    index: int  # 1-based, as a comic locator's `page`
+    path: str  # GET /api/v1/books/{id}/files/{file_id}/entries/{path}
+    media_type: str
+    size: int
+    width: int | None = None
+    height: int | None = None

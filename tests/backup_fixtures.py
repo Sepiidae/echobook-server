@@ -19,6 +19,7 @@ from echobook_server.models import (
     Book,
     BookAuthor,
     BookFile,
+    Bookmark,
     Cover,
     Credential,
     Group,
@@ -29,12 +30,14 @@ from echobook_server.models import (
     JobTask,
     Organization,
     OrgMember,
+    ReadingProgress,
     RefreshToken,
     Repo,
     RepoShare,
     Series,
     StorageGrant,
     StorageLocation,
+    SyncMap,
     User,
 )
 from echobook_server.security.crypto import SecretBox
@@ -160,19 +163,53 @@ async def populate(engine: AsyncEngine, box: SecretBox) -> None:
         session.add(book)
         await session.flush()
         sha = "ab" * 32
+        audio = BookFile(
+            book_id=book.id,
+            path=f"{book.folder}/Bücher.m4b",
+            name="Bücher.m4b",
+            format="m4b",
+            media_type="audio/mp4",
+            size=2**33,
+            sha256=sha,
+            duration_ms=36_000_123,
+            chapters=[{"title": "Eins 📖", "start": 0.0, "end": 12.5}],
+        )
+        session.add(audio)
+        await session.flush()
+        locator = {"type": "epub", "href": "OEBPS/ch1.xhtml", "progression": 0.25, "note": "ü"}
         session.add_all(
             [
                 BookAuthor(book_id=book.id, author_id=author.id),
-                BookFile(
+                ReadingProgress(
+                    user_id=admin.id,
                     book_id=book.id,
-                    path=f"{book.folder}/Bücher.m4b",
-                    name="Bücher.m4b",
-                    format="m4b",
-                    media_type="audio/mp4",
-                    size=2**33,
+                    file_id=audio.id,
+                    locator=locator,
+                    percent=0.125,
+                    audio_file_id=audio.id,
+                    audio_seconds=12.5,
+                    audio_total_seconds=3600.25,
+                    device_name="Pixel ✨",
+                    updated_at=WHEN,
+                ),
+                Bookmark(
+                    user_id=admin.id,
+                    book_id=book.id,
+                    kind="highlight",
+                    locator=locator,
+                    end_locator={**locator, "progression": 0.3},
+                    text="家族",
+                    note="A note 📖",
+                    color="#ffcc00",
+                    deleted_at=WHEN,
+                ),
+                SyncMap(
+                    book_id=book.id,
+                    source="generated",
+                    text_file_id=audio.id,
+                    anchor_count=1,
+                    document={"version": 1, "anchors": [{"audio": {"ms": 0}}]},
                     sha256=sha,
-                    duration_ms=36_000_123,
-                    chapters=[{"title": "Eins 📖", "start": 0.0, "end": 12.5}],
                 ),
                 Cover(
                     book_id=book.id,

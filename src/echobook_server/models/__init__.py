@@ -15,6 +15,7 @@ from .book import (
 from .ingest import ACTIVE, IngestFile, IngestItem, IngestSource, IngestStatus
 from .job import FINISHED, Job, JobControl, JobStatus, JobTask, TaskStatus
 from .org import Group, GroupMember, Organization, OrgMember, OrgRole
+from .reading import Bookmark, ReadingProgress, SyncMap
 from .repo import DEFAULT_PATH_TEMPLATE, Permission, Repo, RepoShare
 from .server import ServerSetting
 from .storage import StorageGrant, StorageKind, StorageLocation
@@ -29,6 +30,7 @@ __all__ = [
     "BookAuthor",
     "BookFile",
     "BookStatus",
+    "Bookmark",
     "Cover",
     "CoverKind",
     "Credential",
@@ -47,6 +49,7 @@ __all__ = [
     "OrgRole",
     "Organization",
     "Permission",
+    "ReadingProgress",
     "RefreshToken",
     "Repo",
     "RepoShare",
@@ -56,6 +59,7 @@ __all__ = [
     "StorageGrant",
     "StorageKind",
     "StorageLocation",
+    "SyncMap",
     "TaskStatus",
     "User",
     "name_key",

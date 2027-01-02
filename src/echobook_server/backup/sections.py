@@ -42,6 +42,10 @@ TABLE_SECTIONS: dict[str, Section] = {
     "series": Section.LIBRARY,
     "book_file": Section.LIBRARY,
     "cover": Section.LIBRARY,
+    # Each user's place in their books, bookmarks and highlights, and read-along maps.
+    "reading_progress": Section.LIBRARY,
+    "bookmark": Section.LIBRARY,
+    "sync_map": Section.LIBRARY,
     # Uploads in progress and their history: work state like the job queue (an item points at its
     # job), and unfinished ones need staged bytes that live outside the database.
     "ingest_item": Section.JOBS,

@@ -44,6 +44,8 @@ from ..models import (
     User,
     name_key,
 )
+from ..readalong import ALIGNMENT
+from ..readalong import SIDECAR as SYNC_SIDECAR
 from ..security.crypto import SecretBox
 from ..storage import backends
 from . import repos
@@ -53,6 +55,9 @@ from .orgs import NotFound
 COPY_BLOCK = 8 * 1024 * 1024
 MAX_PATH = 690  # book_file.path holds 700
 _NO_SERIES_NUMBER = re.compile(r"\{series_index(?::[^}]*)?\}\s*[-.]?\s*")
+# Files beside a book's own that belong to the book: its metadata, read-along map and the
+# generated audiobook's alignment. They move and go with the book.
+SIDECARS = (opf.SIDECAR, SYNC_SIDECAR, ALIGNMENT)
 SortName = Literal["title", "-title", "added", "-added", "author", "-author", "series", "published"]
 
 
@@ -403,7 +408,7 @@ async def free_name(
     storage yet: 'Title.epub', then 'Title (2).epub'."""
     taken = set(await session.scalars(select(BookFile.name).where(BookFile.book_id == book.id)))
     taken |= {t.casefold() for t in taken} | (also_taken or set())
-    reserved = {opf.SIDECAR.casefold()}
+    reserved = {name.casefold() for name in SIDECARS}
     room = MAX_PATH - len(book.folder) - 1
     if len(wanted) > room:  # deep folders inside a long book folder: keep the file name only
         wanted = wanted.rsplit("/", 1)[-1]
@@ -725,7 +730,8 @@ async def purge(
         folders = {book.folder} | {posixpath.dirname(f.path) for f in files}
         for folder in folders:
             if folder:
-                await remove_quietly(where.op, where.full(f"{folder}/{opf.SIDECAR}"))
+                for sidecar in SIDECARS:
+                    await remove_quietly(where.op, where.full(f"{folder}/{sidecar}"))
                 await remove_empty_folders(where, folder)
         await session.execute(delete(Book).where(Book.id == book_id))
     else:

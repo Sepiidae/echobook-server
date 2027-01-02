@@ -19,6 +19,7 @@ from .api import jobs as jobs_api
 from .api import library as library_api
 from .api import me as me_api
 from .api import orgs as orgs_api
+from .api import reading as reading_api
 from .api import repos as repos_api
 from .api import storage as storage_api
 from .api import users as users_api
@@ -195,6 +196,7 @@ def create_app(
         ingest_api.router,
         catalogs_api.router,
         library_api.router,
+        reading_api.router,
     ):
         app.include_router(router)
     return app
