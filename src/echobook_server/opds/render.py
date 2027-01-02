@@ -7,6 +7,7 @@ from typing import Any
 from xml.etree.ElementTree import Element, SubElement, register_namespace, tostring
 from xml.sax.saxutils import escape, quoteattr
 
+from ..library.metadata import CONTROL
 from .feed import (
     ACQUISITION,
     ATOM_ACQUISITION,
@@ -53,9 +54,19 @@ def _atom_type(kind: FeedKind) -> str:
     return ATOM_NAVIGATION if kind == "navigation" else ATOM_ACQUISITION
 
 
+def _clean(value: str) -> str:
+    """XML 1.0 can't carry control characters even escaped, and titles, names and descriptions
+    come from untrusted files: drop them (as DLNA's DIDL does)."""
+    return CONTROL.sub("", value)
+
+
+def _attrs(values: dict[str, str]) -> dict[str, str]:
+    return {key: _clean(value) for key, value in values.items()}
+
+
 def _text(parent: Element, tag: str, value: str, **attrs: str) -> Element:
-    child = SubElement(parent, tag, attrs)
-    child.text = value
+    child = SubElement(parent, tag, _attrs(attrs))
+    child.text = _clean(value)
     return child
 
 
@@ -65,7 +76,7 @@ def _link(parent: Element, link: Link) -> Element:
         attrs["title"] = link.title
     if link.length is not None:
         attrs["length"] = str(link.length)
-    return SubElement(parent, _a("link"), attrs)
+    return SubElement(parent, _a("link"), _attrs(attrs))
 
 
 # -- OPDS 1.2 ----------------------------------------------------------------------------------
@@ -144,7 +155,7 @@ def _atom_entry(book: Publication) -> Element:
     if book.published:
         _text(entry, f"{{{DCTERMS_NS}}}issued", book.published)
     for subject in book.subjects:
-        SubElement(entry, _a("category"), {"term": subject, "label": subject})
+        SubElement(entry, _a("category"), _attrs({"term": subject, "label": subject}))
     if book.description:
         _text(entry, _a("summary"), book.description, type="text")
     _text(entry, _a("content"), book.description or "", type="text")
@@ -165,6 +176,7 @@ def opensearch(title: str, template: str) -> bytes:
     """An OpenSearch 1.1 description whose one URL answers with an acquisition feed. Written by
     hand: readers expect OpenSearch as the default namespace, which ElementTree won't give
     elements that carry unprefixed attributes."""
+    title, template = _clean(title), _clean(template)
     name = escape(title[:16])
     body = (
         '<?xml version="1.0" encoding="UTF-8"?>\n'

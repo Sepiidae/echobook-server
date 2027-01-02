@@ -60,6 +60,12 @@ api_router = APIRouter(prefix="/api/v1", tags=["opds"])
 PAGE_SIZE = 50
 CHALLENGE = 'Basic realm="EchoBook", charset="UTF-8"'
 FEED_CACHE = "private, no-cache"
+# The OpenSearch template is a full URL built from the request (scheme from X-Forwarded-Proto when
+# uvicorn trusts the proxy: FORWARDED_ALLOW_IPS), so no shared cache may keep it.
+SEARCH_HEADERS = {
+    "Cache-Control": FEED_CACHE,
+    "Vary": "Authorization, Host, X-Forwarded-Proto, X-Forwarded-Host",
+}
 TITLE = "EchoBook"
 
 
@@ -136,7 +142,9 @@ class Urls:
         return f"{self.root}/opds/books/{book_id}/cover?size={size.value}"
 
     def absolute(self, href: str) -> str:
-        """For the OpenSearch description, whose template should be a full URL."""
+        """For the OpenSearch description, whose template should be a full URL. The scheme and
+        host are the request's, which uvicorn takes from X-Forwarded-Proto and the Host header
+        when the proxy is trusted (FORWARDED_ALLOW_IPS; the server has no public URL setting)."""
         return str(self.request.base_url).rstrip("/") + href.removeprefix(self.root)
 
 
@@ -425,7 +433,7 @@ async def search(
 async def search_description(request: Request, user: Reader) -> Response:
     urls = Urls(request)
     template = urls.absolute(urls.feed("/search")) + "?q={searchTerms}"
-    return Response(opensearch(TITLE, template), media_type=OPENSEARCH_TYPE)
+    return Response(opensearch(TITLE, template), media_type=OPENSEARCH_TYPE, headers=SEARCH_HEADERS)
 
 
 @_routes("/repos/{repo_id}")
@@ -545,7 +553,8 @@ async def repo_search_description(
     urls = Urls(request)
     acc = await _repo(session, user, repo_id)
     template = urls.absolute(urls.feed(f"/repos/{repo_id}/search")) + "?q={searchTerms}"
-    return Response(opensearch(acc.repo.name, template), media_type=OPENSEARCH_TYPE)
+    body = opensearch(acc.repo.name, template)
+    return Response(body, media_type=OPENSEARCH_TYPE, headers=SEARCH_HEADERS)
 
 
 @_routes("/repos/{repo_id}/authors")

@@ -136,6 +136,41 @@ def test_concurrent_app_password_guesses_all_count(database_url: str) -> None:
     assert outcomes[-1] == "locked"  # even the right app password waits out the lock
 
 
+def test_the_app_password_limit_holds_under_concurrency(database_url: str) -> None:
+    async def run() -> tuple[list[str], int]:
+        async with world(database_url) as (maker, _):
+            user_id = await _user(maker, "alice")
+            async with maker() as session:
+                user = await session.get(User, user_id)
+                assert user is not None
+                for n in range(opds.MAX_APP_PASSWORDS - 2):
+                    await opds.create_app_password(session, user, f"app {n}")
+                await session.commit()
+
+            async def create() -> str:
+                async with maker() as session:
+                    me = await session.get(User, user_id)
+                    assert me is not None
+                    try:
+                        await opds.create_app_password(session, me, "racer")
+                        await session.commit()
+                        return "made"
+                    except Conflict:
+                        await session.rollback()
+                        return "full"
+
+            outcomes = await _all(8, create)
+            async with maker() as session:
+                user = await session.get(User, user_id)
+                assert user is not None
+                total = len(await opds.list_app_passwords(session, user))
+            return outcomes, total
+
+    outcomes, total = asyncio.run(run())
+    assert outcomes.count("made") == 2
+    assert total == opds.MAX_APP_PASSWORDS
+
+
 def test_a_refresh_token_works_once_under_concurrency(database_url: str) -> None:
     async def run() -> tuple[int, int]:
         async with world(database_url) as (maker, issuer):

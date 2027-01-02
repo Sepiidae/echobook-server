@@ -21,6 +21,10 @@ class User(IdMixin, TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(default=True)
     failed_logins: Mapped[int] = mapped_column(default=0)
     locked_until: Mapped[datetime | None]
+    # App passwords (OPDS readers) have their own count and lock, so reader traffic never resets
+    # or spends the sign-in count, and a reader with a stale password can't lock out sign-in.
+    app_failed_logins: Mapped[int] = mapped_column(default=0, server_default="0")
+    app_locked_until: Mapped[datetime | None]
 
     credentials: Mapped[list["Credential"]] = relationship(
         back_populates="user", cascade="all, delete-orphan", passive_deletes=True

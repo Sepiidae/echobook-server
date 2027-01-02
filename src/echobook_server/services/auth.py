@@ -7,7 +7,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import ColumnElement, func, select, update
+from sqlalchemy import ColumnElement, delete, func, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -190,10 +190,8 @@ async def set_password(session: AsyncSession, user: User, password: str) -> None
         passwords.check_strength(password, user.username)
     except passwords.WeakPassword as exc:
         raise InvalidInput(str(exc)) from None
-    # A new password signs every device out and revokes app passwords: the old one may be known.
-    for kind in (CredentialKind.PASSWORD, CredentialKind.APP_PASSWORD):
-        for cred in await _credentials(session, user, kind):
-            await session.delete(cred)
+    for cred in await _credentials(session, user, CredentialKind.PASSWORD):
+        await session.delete(cred)
     session.add(
         Credential(
             user_id=user.id, kind=CredentialKind.PASSWORD, secret=passwords.hash_password(password)
@@ -459,10 +457,17 @@ async def revoke_session(session: AsyncSession, user_id: uuid.UUID, family_id: u
 
 
 async def revoke_all_sessions(session: AsyncSession, user_id: uuid.UUID) -> None:
+    """Sign the user out everywhere: every session, and every app password (reading apps), so
+    deactivating a user or changing their password leaves nothing to revive later."""
     await session.execute(
         update(RefreshToken)
         .where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
         .values(revoked_at=utcnow())
+    )
+    await session.execute(
+        delete(Credential)
+        .where(Credential.user_id == user_id, Credential.kind == CredentialKind.APP_PASSWORD)
+        .execution_options(synchronize_session="fetch")
     )
 
 

@@ -4,8 +4,10 @@ Reading apps (KOReader, Thorium, Moon+ Reader, Panels, Chunky) only speak HTTP B
 never get the user's own password. Each user makes app passwords instead: random, shown once,
 kept as a sha256 digest (like refresh tokens and recovery codes: they are long and random, so a
 slow hash adds nothing, and apps send one with every request). They open only the read-only
-feeds and downloads under /opds. Every check starts with `auth.claim_attempt`, so guessing one
-counts toward the same lockout as signing in.
+feeds and downloads under /opds. Every check starts with `_claim`, which works like
+`auth.claim_attempt` but on the user's own app-password count and lock (user.app_failed_logins,
+app_locked_until): reader traffic never resets or spends the sign-in count, and a reader with a
+stale password locks out only app passwords, never signing in.
 """
 
 import hashlib
@@ -14,7 +16,8 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,6 +32,11 @@ MAX_NAME = 64
 # No 0/o, 1/l/i: people type these into e-readers. 24 of 31 symbols is about 119 bits.
 _ALPHABET = "23456789abcdefghjkmnpqrstuvwxyz"
 _GROUPS, _GROUP_LENGTH = 6, 4
+
+
+def _rowcount(result: object) -> int:
+    assert isinstance(result, CursorResult)
+    return result.rowcount
 
 
 # -- the switch --------------------------------------------------------------------------------
@@ -111,6 +119,7 @@ async def create_app_password(
     label = " ".join(name.split())
     if not label or len(label) > MAX_NAME:
         raise auth.InvalidInput(f"name the app password (1 to {MAX_NAME} characters)")
+    await _lock_user(session, user.id)  # concurrent creations count one at a time
     count = await session.scalar(
         select(func.count())
         .select_from(Credential)
@@ -144,17 +153,56 @@ async def revoke_app_password(session: AsyncSession, user: User, app_id: uuid.UU
     return True
 
 
+async def _lock_user(session: AsyncSession, user_id: uuid.UUID) -> None:
+    """Take the user's row lock (PostgreSQL, MariaDB) or SQLite's write lock until commit."""
+    await session.execute(
+        update(User)
+        .where(User.id == user_id)
+        .values(app_failed_logins=User.app_failed_logins)
+        .execution_options(synchronize_session=False)
+    )
+
+
+async def _claim(session: AsyncSession, name: str) -> User | None:
+    """`auth.claim_attempt` for app passwords, on their own count and lock: count the attempt
+    before the check, holding the user's row lock, and refuse while locked."""
+    where = User.username == name
+    counted = await session.execute(
+        update(User)
+        .where(where, User.is_active)
+        .values(app_failed_logins=User.app_failed_logins + 1)
+        .execution_options(synchronize_session=False)
+    )
+    if _rowcount(counted) == 0:
+        return None
+    user = (
+        await session.execute(select(User).where(where).execution_options(populate_existing=True))
+    ).scalar_one()
+    now = utcnow()
+    if user.app_locked_until is not None and user.app_locked_until > now:
+        user.app_failed_logins = 0
+        raise auth.LockedOut(user.app_locked_until)
+    if user.app_failed_logins > auth.MAX_FAILURES:
+        user.app_failed_logins = 0
+        user.app_locked_until = now + auth.LOCKOUT
+        raise auth.LockedOut(user.app_locked_until)
+    return user
+
+
 async def authenticate(session: AsyncSession, username: str, raw: str, scope: str) -> User:
     """The active user whose app password this is, for `scope`. The caller commits, on failure
-    too, so the attempt is counted. The user's own password is never accepted here."""
-    name = username.strip().lower()
-    user = await auth.claim_attempt(session, User.username == name)  # raises LockedOut
+    too, so the attempt is counted. The user's own password is never accepted here.
+
+    Attempts count on the user's app-password count, never the sign-in one. A success takes back
+    only its own attempt: it doesn't wipe failures, so a reader's steady traffic can't cover for
+    someone guessing alongside it."""
+    user = await _claim(session, username.strip().lower())  # raises LockedOut
     if user is None:
         raise auth.LoginFailed()
     digest = _digest(raw)
     for cred in await _rows(session, user.id):
         if secrets.compare_digest(cred.secret, digest) and scope in cred.data.get("scopes", []):
-            auth.record_success(user)
+            user.app_failed_logins = max(0, user.app_failed_logins - 1)
             cred.used_at = utcnow()
             return user
     raise auth.LoginFailed()

@@ -215,19 +215,46 @@ def test_changing_the_password_revokes_app_passwords(world: World) -> None:
     assert world.client.get("/opds", headers=bearer).status_code == 200
 
 
-def test_guessing_locks_out_like_signing_in(world: World) -> None:
+def login_status(world: World, who: str, password: str) -> int:
+    response = world.client.post("/api/v1/auth/login", json={"username": who, "password": password})
+    return response.status_code
+
+
+def test_guessing_locks_out_app_passwords_but_not_signing_in(world: World) -> None:
     enable(world)
     creds = reader(world, "cat")
-    statuses = [
-        world.client.get("/opds", headers=basic("cat", "not-the-app-password")).status_code
-        for _ in range(11)
-    ]
+    wrong = basic("cat", "not-the-app-password")
+    statuses = [world.client.get("/opds", headers=wrong).status_code for _ in range(11)]
     assert statuses[:10] == [401] * 10
     assert statuses[10] == 429
     locked = world.client.get("/opds", headers=creds)
     assert locked.status_code == 429 and int(locked.headers["retry-after"]) > 0
-    login = world.client.post("/api/v1/auth/login", json={"username": "cat", "password": PASSWORD})
-    assert login.status_code == 429  # the same lockout as the sign-in page
+    # A reader with a stale password locks out only app passwords, never the sign-in page.
+    assert login_status(world, "cat", PASSWORD) == 200
+
+
+def test_reader_traffic_never_resets_the_sign_in_count(world: World) -> None:
+    """Someone guessing the account password can't hide behind the victim's reader app."""
+    enable(world)
+    creds = reader(world, "cat")
+    for _ in range(9):
+        assert login_status(world, "cat", "a wrong password") == 401
+    for _ in range(5):
+        assert world.client.get("/opds", headers=creds).status_code == 200
+    assert login_status(world, "cat", "a wrong password") == 401  # the 10th
+    assert login_status(world, "cat", "a wrong password") == 429  # locked, as without a reader
+    assert world.client.get("/opds", headers=creds).status_code == 200  # readers carry on
+
+
+def test_a_success_does_not_wipe_app_password_failures(world: World) -> None:
+    enable(world)
+    creds = reader(world, "cat")
+    wrong = basic("cat", "not-the-app-password")
+    for _ in range(9):
+        assert world.client.get("/opds", headers=wrong).status_code == 401
+    assert world.client.get("/opds", headers=creds).status_code == 200
+    assert world.client.get("/opds", headers=wrong).status_code == 401  # the 10th failure
+    assert world.client.get("/opds", headers=wrong).status_code == 429
 
 
 # -- feeds -----------------------------------------------------------------------------------
@@ -481,6 +508,17 @@ def test_the_feeds_see_what_the_library_api_sees(world: World) -> None:
         f"/api/v1/users/{world.ids['ann']}", headers=world.h("admin"), json={"is_active": False}
     )
     assert world.client.get("/opds", headers=ann).status_code == 401
+    # ...and reactivating the account doesn't bring them back.
+    reactivated = world.client.patch(
+        f"/api/v1/users/{world.ids['ann']}", headers=world.h("admin"), json={"is_active": True}
+    )
+    assert reactivated.status_code == 200
+    assert world.client.get("/opds", headers=ann).status_code == 401
+    tokens = world.client.post(
+        "/api/v1/auth/login", json={"username": "ann", "password": PASSWORD}
+    ).json()["tokens"]
+    mine = {"Authorization": f"Bearer {tokens['access_token']}"}
+    assert world.client.get("/api/v1/me/app-passwords", headers=mine).json() == []
 
 
 def test_each_book_has_an_entry_document(world: World) -> None:
@@ -518,3 +556,71 @@ def test_each_book_has_an_entry_document(world: World) -> None:
     cat = reader(world, "cat")
     assert world.client.get(href, headers=cat).status_code == 404
     assert world.client.get(f"/opds/books/{world.repo}", headers=creds).status_code == 404
+
+
+def test_control_characters_never_reach_the_xml() -> None:
+    from datetime import UTC, datetime
+
+    from echobook_server.opds import (
+        Contributor,
+        Feed,
+        Link,
+        NavItem,
+        Publication,
+        atom,
+        atom_entry,
+        opensearch,
+    )
+
+    dirty = "Bell\x07 Book\x00 and\x1b Candle\x0b"
+    now = datetime.now(UTC)
+    book = Publication(
+        id="urn:uuid:1",
+        title=dirty,
+        subtitle=dirty,
+        updated=now,
+        added=now,
+        authors=[Contributor(dirty, "/opds/a")],
+        narrators=[Contributor(dirty)],
+        language=dirty,
+        publisher=dirty,
+        description=dirty,
+        subjects=[dirty],
+        series=dirty,
+        series_href="/opds/s",
+        acquisitions=[Link("/opds/f", ACQ, "application/epub+zip", dirty, 3)],
+    )
+    feed_ = Feed(
+        id="urn:x",
+        title=dirty,
+        updated=now,
+        kind="acquisition",
+        self_href="/opds/x",
+        start_href="/opds",
+        navigation=[NavItem("urn:n", dirty, "/opds/n", "acquisition", summary=dirty)],
+        publications=[book],
+    )
+    for body in (
+        atom(feed_),
+        atom_entry(book),
+        opensearch(dirty, "/opds/search?q=\x01{searchTerms}"),
+    ):
+        root = SafeET.fromstring(body, forbid_dtd=True)  # would raise on a control character
+        text = "".join(root.itertext()) + "".join(
+            value for element in root.iter() for value in element.attrib.values()
+        )
+        assert "Bell Book and Candle" in text
+        assert not re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", text)
+
+
+def test_opensearch_follows_the_request_and_is_never_cached_shared(world: World) -> None:
+    enable(world)
+    creds = reader(world, "ann")
+    for url in ("/opds/search.xml", f"/opds/repos/{world.repo}/search.xml"):
+        plain = world.client.get(url, headers=creds)
+        assert plain.headers["cache-control"].startswith("private")
+        assert "Authorization" in plain.headers["vary"]
+        assert "X-Forwarded-Proto" in plain.headers["vary"]
+        secure = world.client.get(f"https://testserver{url}", headers=creds)
+        template = _one(SafeET.fromstring(secure.content), f"{OS}Url").get("template") or ""
+        assert template.startswith("https://testserver/opds/")
