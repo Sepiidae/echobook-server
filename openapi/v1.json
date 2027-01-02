@@ -76,6 +76,123 @@
         "title": "ApiRange",
         "type": "object"
       },
+      "AppPasswordCreate": {
+        "properties": {
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "AppPasswordCreate",
+        "type": "object"
+      },
+      "AppPasswordCreated": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "password": {
+            "title": "Password",
+            "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scopes",
+            "type": "array"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "scopes",
+          "created_at",
+          "last_used_at",
+          "password",
+          "username"
+        ],
+        "title": "AppPasswordCreated",
+        "type": "object"
+      },
+      "AppPasswordOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scopes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "scopes",
+          "created_at",
+          "last_used_at"
+        ],
+        "title": "AppPasswordOut",
+        "type": "object"
+      },
       "Approval": {
         "properties": {
           "book_id": {
@@ -1242,355 +1359,6 @@
         "title": "BookPatch",
         "type": "object"
       },
-      "BookmarkConflict": {
-        "properties": {
-          "current": {
-            "$ref": "#/components/schemas/BookmarkOut"
-          },
-          "detail": {
-            "title": "Detail",
-            "type": "string"
-          }
-        },
-        "required": [
-          "detail",
-          "current"
-        ],
-        "title": "BookmarkConflict",
-        "type": "object"
-      },
-      "BookmarkIn": {
-        "description": "A bookmark (`locator`) or a highlight (`locator` to `end_locator`, with its `text`). A\nclient may pick the `id` (a UUID) for one made offline; sending it again is harmless.",
-        "properties": {
-          "color": {
-            "anyOf": [
-              {
-                "maxLength": 16,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Color"
-          },
-          "end_locator": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Locator"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "file_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "File Id"
-          },
-          "id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Id"
-          },
-          "kind": {
-            "default": "bookmark",
-            "enum": [
-              "bookmark",
-              "highlight"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
-          "locator": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Locator"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "note": {
-            "anyOf": [
-              {
-                "maxLength": 10000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Note"
-          },
-          "text": {
-            "anyOf": [
-              {
-                "maxLength": 10000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Text"
-          }
-        },
-        "title": "BookmarkIn",
-        "type": "object"
-      },
-      "BookmarkOut": {
-        "properties": {
-          "book_id": {
-            "format": "uuid",
-            "title": "Book Id",
-            "type": "string"
-          },
-          "color": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Color"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "deleted": {
-            "title": "Deleted",
-            "type": "boolean"
-          },
-          "deleted_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Deleted At"
-          },
-          "end_locator": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "End Locator"
-          },
-          "file_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "File Id"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "kind": {
-            "enum": [
-              "bookmark",
-              "highlight"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
-          "locator": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Locator"
-          },
-          "note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Note"
-          },
-          "text": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Text"
-          },
-          "updated_at": {
-            "format": "date-time",
-            "title": "Updated At",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "book_id",
-          "kind",
-          "file_id",
-          "locator",
-          "end_locator",
-          "text",
-          "note",
-          "color",
-          "created_at",
-          "updated_at",
-          "deleted",
-          "deleted_at"
-        ],
-        "title": "BookmarkOut",
-        "type": "object"
-      },
-      "BookmarkPatch": {
-        "description": "Omitted fields stay as they are. With `base_updated_at`, the change applies only if the\nbookmark hasn't changed since (else 409 with the current one).",
-        "properties": {
-          "base_updated_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Base Updated At"
-          },
-          "color": {
-            "anyOf": [
-              {
-                "maxLength": 16,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Color"
-          },
-          "end_locator": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Locator"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "file_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "File Id"
-          },
-          "kind": {
-            "anyOf": [
-              {
-                "enum": [
-                  "bookmark",
-                  "highlight"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Kind"
-          },
-          "locator": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Locator"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "note": {
-            "anyOf": [
-              {
-                "maxLength": 10000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Note"
-          },
-          "text": {
-            "anyOf": [
-              {
-                "maxLength": 10000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Text"
-          }
-        },
-        "title": "BookmarkPatch",
-        "type": "object"
-      },
       "BulkApproval": {
         "properties": {
           "ids": {
@@ -1882,142 +1650,6 @@
           "code"
         ],
         "title": "CodeRequest",
-        "type": "object"
-      },
-      "ComicPage": {
-        "properties": {
-          "height": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Height"
-          },
-          "index": {
-            "title": "Index",
-            "type": "integer"
-          },
-          "media_type": {
-            "title": "Media Type",
-            "type": "string"
-          },
-          "path": {
-            "title": "Path",
-            "type": "string"
-          },
-          "size": {
-            "title": "Size",
-            "type": "integer"
-          },
-          "width": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Width"
-          }
-        },
-        "required": [
-          "index",
-          "path",
-          "media_type",
-          "size"
-        ],
-        "title": "ComicPage",
-        "type": "object"
-      },
-      "ContinueBook": {
-        "properties": {
-          "contributors": {
-            "items": {
-              "$ref": "#/components/schemas/PersonOut"
-            },
-            "title": "Contributors",
-            "type": "array"
-          },
-          "duration_ms": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Duration Ms"
-          },
-          "formats": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Formats",
-            "type": "array"
-          },
-          "has_cover": {
-            "title": "Has Cover",
-            "type": "boolean"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "repo_id": {
-            "format": "uuid",
-            "title": "Repo Id",
-            "type": "string"
-          },
-          "subtitle": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Subtitle"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "repo_id",
-          "title",
-          "subtitle",
-          "contributors",
-          "formats",
-          "duration_ms",
-          "has_cover"
-        ],
-        "title": "ContinueBook",
-        "type": "object"
-      },
-      "ContinueItem": {
-        "properties": {
-          "book": {
-            "$ref": "#/components/schemas/ContinueBook"
-          },
-          "progress": {
-            "$ref": "#/components/schemas/ProgressOut"
-          }
-        },
-        "required": [
-          "book",
-          "progress"
-        ],
-        "title": "ContinueItem",
         "type": "object"
       },
       "Contributor": {
@@ -3429,127 +3061,6 @@
         "title": "JobTaskOut",
         "type": "object"
       },
-      "Locator": {
-        "additionalProperties": true,
-        "description": "A place in a book, stored as sent (at most 4 KB). Only `type` is checked. Conventions:\nepub `{type, href, progression, total_progression, fragment?, char?}` (`char`: character\noffset in the spine item's plain text, as the native apps' \"spine:offset\" locators count it);\npdf and comic `{type, page}` (1-based); audio `{type, file_id, ms}`. Other fields are kept.",
-        "properties": {
-          "char": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Char"
-          },
-          "file_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "File Id"
-          },
-          "fragment": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fragment"
-          },
-          "href": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Href"
-          },
-          "ms": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ms"
-          },
-          "page": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Page"
-          },
-          "progression": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Progression"
-          },
-          "spine": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Spine"
-          },
-          "total_progression": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Total Progression"
-          },
-          "type": {
-            "enum": [
-              "epub",
-              "pdf",
-              "comic",
-              "audio"
-            ],
-            "title": "Type",
-            "type": "string"
-          }
-        },
-        "required": [
-          "type"
-        ],
-        "title": "Locator",
-        "type": "object"
-      },
       "LoginRequest": {
         "properties": {
           "device_name": {
@@ -4049,6 +3560,42 @@
         "title": "NewUserByAdmin",
         "type": "object"
       },
+      "OpdsSettings": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "feed_path": {
+            "default": "/opds",
+            "title": "Feed Path",
+            "type": "string"
+          },
+          "feed_v2_path": {
+            "default": "/opds/v2",
+            "title": "Feed V2 Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "OpdsSettings",
+        "type": "object"
+      },
+      "OpdsSettingsUpdate": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "OpdsSettingsUpdate",
+        "type": "object"
+      },
       "OrgOut": {
         "properties": {
           "created_at": {
@@ -4215,222 +3762,6 @@
           }
         },
         "title": "ProfilePatch",
-        "type": "object"
-      },
-      "ProgressConflict": {
-        "properties": {
-          "current": {
-            "$ref": "#/components/schemas/ProgressOut"
-          },
-          "detail": {
-            "title": "Detail",
-            "type": "string"
-          }
-        },
-        "required": [
-          "detail",
-          "current"
-        ],
-        "title": "ProgressConflict",
-        "type": "object"
-      },
-      "ProgressIn": {
-        "description": "Where the user is. `base_updated_at` is the `updated_at` of the progress this device last\nsaw (null if it has seen none); if the server has a newer one, the answer is 409 with it.",
-        "properties": {
-          "audio_file_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Audio File Id"
-          },
-          "audio_seconds": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Audio Seconds"
-          },
-          "audio_total_seconds": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Audio Total Seconds"
-          },
-          "base_updated_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Base Updated At"
-          },
-          "device_name": {
-            "anyOf": [
-              {
-                "maxLength": 128,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Device Name"
-          },
-          "file_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "File Id"
-          },
-          "finished": {
-            "default": false,
-            "title": "Finished",
-            "type": "boolean"
-          },
-          "locator": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Locator"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "percent": {
-            "default": 0.0,
-            "maximum": 1.0,
-            "minimum": 0.0,
-            "title": "Percent",
-            "type": "number"
-          }
-        },
-        "title": "ProgressIn",
-        "type": "object"
-      },
-      "ProgressOut": {
-        "properties": {
-          "audio_file_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Audio File Id"
-          },
-          "audio_seconds": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Audio Seconds"
-          },
-          "audio_total_seconds": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Audio Total Seconds"
-          },
-          "book_id": {
-            "format": "uuid",
-            "title": "Book Id",
-            "type": "string"
-          },
-          "device_name": {
-            "title": "Device Name",
-            "type": "string"
-          },
-          "file_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "File Id"
-          },
-          "finished": {
-            "title": "Finished",
-            "type": "boolean"
-          },
-          "locator": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Locator"
-          },
-          "percent": {
-            "title": "Percent",
-            "type": "number"
-          },
-          "updated_at": {
-            "format": "date-time",
-            "title": "Updated At",
-            "type": "string"
-          }
-        },
-        "required": [
-          "book_id",
-          "file_id",
-          "locator",
-          "percent",
-          "finished",
-          "audio_file_id",
-          "audio_seconds",
-          "audio_total_seconds",
-          "device_name",
-          "updated_at"
-        ],
-        "title": "ProgressOut",
         "type": "object"
       },
       "RecoveryCodes": {
@@ -4972,274 +4303,6 @@
           }
         },
         "title": "StoragePatch",
-        "type": "object"
-      },
-      "SyncAnchor": {
-        "properties": {
-          "audio": {
-            "$ref": "#/components/schemas/SyncAudio"
-          },
-          "text": {
-            "$ref": "#/components/schemas/SyncText"
-          }
-        },
-        "required": [
-          "audio",
-          "text"
-        ],
-        "title": "SyncAnchor",
-        "type": "object"
-      },
-      "SyncAudio": {
-        "properties": {
-          "end_ms": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "End Ms"
-          },
-          "entry": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Entry"
-          },
-          "file_id": {
-            "format": "uuid",
-            "title": "File Id",
-            "type": "string"
-          },
-          "ms": {
-            "title": "Ms",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "file_id",
-          "ms"
-        ],
-        "title": "SyncAudio",
-        "type": "object"
-      },
-      "SyncChapter": {
-        "properties": {
-          "href": {
-            "title": "Href",
-            "type": "string"
-          },
-          "spine": {
-            "title": "Spine",
-            "type": "integer"
-          },
-          "text_length": {
-            "title": "Text Length",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "spine",
-          "href",
-          "text_length"
-        ],
-        "title": "SyncChapter",
-        "type": "object"
-      },
-      "SyncMapOut": {
-        "description": "The read-along map (ADR 0005). Anchors are sorted by audio time across `tracks`.",
-        "properties": {
-          "anchors": {
-            "items": {
-              "$ref": "#/components/schemas/SyncAnchor"
-            },
-            "title": "Anchors",
-            "type": "array"
-          },
-          "book_id": {
-            "format": "uuid",
-            "title": "Book Id",
-            "type": "string"
-          },
-          "chapters": {
-            "items": {
-              "$ref": "#/components/schemas/SyncChapter"
-            },
-            "title": "Chapters",
-            "type": "array"
-          },
-          "confidence": {
-            "title": "Confidence",
-            "type": "string"
-          },
-          "generated_at": {
-            "format": "date-time",
-            "title": "Generated At",
-            "type": "string"
-          },
-          "source": {
-            "enum": [
-              "media_overlay",
-              "generated"
-            ],
-            "title": "Source",
-            "type": "string"
-          },
-          "text_file_id": {
-            "format": "uuid",
-            "title": "Text File Id",
-            "type": "string"
-          },
-          "tracks": {
-            "items": {
-              "$ref": "#/components/schemas/SyncTrack"
-            },
-            "title": "Tracks",
-            "type": "array"
-          },
-          "version": {
-            "title": "Version",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "version",
-          "source",
-          "confidence",
-          "book_id",
-          "text_file_id",
-          "generated_at",
-          "tracks",
-          "anchors"
-        ],
-        "title": "SyncMapOut",
-        "type": "object"
-      },
-      "SyncQueued": {
-        "properties": {
-          "job_id": {
-            "format": "uuid",
-            "title": "Job Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "job_id"
-        ],
-        "title": "SyncQueued",
-        "type": "object"
-      },
-      "SyncText": {
-        "properties": {
-          "char": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Char"
-          },
-          "char_end": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Char End"
-          },
-          "file_id": {
-            "format": "uuid",
-            "title": "File Id",
-            "type": "string"
-          },
-          "fragment": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fragment"
-          },
-          "href": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Href"
-          },
-          "page": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Page"
-          },
-          "spine": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Spine"
-          }
-        },
-        "required": [
-          "file_id"
-        ],
-        "title": "SyncText",
-        "type": "object"
-      },
-      "SyncTrack": {
-        "properties": {
-          "entry": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Entry"
-          },
-          "file_id": {
-            "format": "uuid",
-            "title": "File Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "file_id"
-        ],
-        "title": "SyncTrack",
         "type": "object"
       },
       "Tokens": {
@@ -6006,290 +5069,6 @@
         ]
       }
     },
-    "/api/v1/books/{book_id}/bookmarks": {
-      "get": {
-        "description": "The user's bookmarks and highlights in the book, oldest change first. With `since`,\nevery change after it, deletions included (`deleted: true`).",
-        "operationId": "list_bookmarks_api_v1_books__book_id__bookmarks_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "book_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Book Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "since",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 100,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Since"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 1000,
-              "maximum": 1000,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/BookmarkOut"
-                  },
-                  "title": "Response List Bookmarks Api V1 Books  Book Id  Bookmarks Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response",
-            "headers": {
-              "EchoBook-Cursor": {
-                "description": "Send as `since` next time to get only what changed after this page",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "List Bookmarks",
-        "tags": [
-          "reading"
-        ]
-      },
-      "post": {
-        "operationId": "create_bookmark_api_v1_books__book_id__bookmarks_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "book_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Book Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BookmarkIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BookmarkOut"
-                }
-              }
-            },
-            "description": "Already saved (same id)"
-          },
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BookmarkOut"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Create Bookmark",
-        "tags": [
-          "reading"
-        ]
-      }
-    },
-    "/api/v1/books/{book_id}/bookmarks/{bookmark_id}": {
-      "delete": {
-        "description": "Delete it. Other devices see a tombstone in their next `since` listing.",
-        "operationId": "delete_bookmark_api_v1_books__book_id__bookmarks__bookmark_id__delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "book_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Book Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "bookmark_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Bookmark Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Delete Bookmark",
-        "tags": [
-          "reading"
-        ]
-      },
-      "patch": {
-        "operationId": "update_bookmark_api_v1_books__book_id__bookmarks__bookmark_id__patch",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "book_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Book Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "bookmark_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Bookmark Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BookmarkPatch"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "title": "Response Update Bookmark Api V1 Books  Book Id  Bookmarks  Bookmark Id  Patch"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BookmarkConflict"
-                }
-              }
-            },
-            "description": "Changed since your copy"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Update Bookmark",
-        "tags": [
-          "reading"
-        ]
-      }
-    },
     "/api/v1/books/{book_id}/cover": {
       "get": {
         "description": "The book's cover: a thumbnail (400 px) by default, or the original. Falls back to the\noriginal when there is no thumbnail. Cached privately for a day; the ETag is its sha256.",
@@ -6414,368 +5193,6 @@
         "summary": "Download",
         "tags": [
           "library"
-        ]
-      }
-    },
-    "/api/v1/books/{book_id}/files/{file_id}/entries/{path}": {
-      "get": {
-        "description": "One entry from inside an EPUB or CBZ (a chapter, stylesheet, image, font or audio clip).\nServed as the type the EPUB's manifest (or the extension) gives, if that is on the\nallow-list; anything else, scripts included, as an octet-stream download. Documents carry a\nCSP sandbox, so scripts in a book never run. Honours Range and If-None-Match.",
-        "operationId": "entry_api_v1_books__book_id__files__file_id__entries__path__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "book_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Book Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "file_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "File Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "path",
-            "required": true,
-            "schema": {
-              "title": "Path",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/octet-stream": {}
-            },
-            "description": "The entry"
-          },
-          "206": {
-            "description": "Part of the entry (Range)"
-          },
-          "304": {
-            "description": "Not modified (If-None-Match)"
-          },
-          "400": {
-            "description": "Not an entry name (absolute, or with ..)"
-          },
-          "404": {
-            "description": "No such book, file or entry"
-          },
-          "415": {
-            "description": "Not an EPUB or CBZ"
-          },
-          "416": {
-            "description": "Range not satisfiable"
-          },
-          "422": {
-            "description": "The entry can't be served (damaged, encrypted, too big)"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Entry",
-        "tags": [
-          "reading"
-        ]
-      }
-    },
-    "/api/v1/books/{book_id}/files/{file_id}/pages": {
-      "get": {
-        "description": "A CBZ's page images in reading order. Fetch each with the entries endpoint.",
-        "operationId": "comic_pages_api_v1_books__book_id__files__file_id__pages_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "book_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Book Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "file_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "File Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ComicPage"
-                  },
-                  "title": "Response Comic Pages Api V1 Books  Book Id  Files  File Id  Pages Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Comic Pages",
-        "tags": [
-          "reading"
-        ]
-      }
-    },
-    "/api/v1/books/{book_id}/progress": {
-      "get": {
-        "description": "The signed-in user's place in the book.",
-        "operationId": "get_progress_api_v1_books__book_id__progress_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "book_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Book Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProgressOut"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "404": {
-            "description": "No progress yet"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Get Progress",
-        "tags": [
-          "reading"
-        ]
-      },
-      "put": {
-        "description": "Save the user's place. Send the `updated_at` you last got as `base_updated_at` (null the\nfirst time). If another device saved since, nothing changes and the answer is 409 with the\nsaved progress in `current`: reconcile and send again with its `updated_at`.",
-        "operationId": "put_progress_api_v1_books__book_id__progress_put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "book_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Book Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ProgressIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "title": "Response Put Progress Api V1 Books  Book Id  Progress Put"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProgressConflict"
-                }
-              }
-            },
-            "description": "A newer update is saved"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Put Progress",
-        "tags": [
-          "reading"
-        ]
-      }
-    },
-    "/api/v1/books/{book_id}/sync": {
-      "get": {
-        "description": "The book's read-along map (`sync.json`, ADR 0005), or 404 when it has none.",
-        "operationId": "get_sync_map_api_v1_books__book_id__sync_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "book_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Book Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SyncMapOut"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "304": {
-            "description": "Not modified (If-None-Match)"
-          },
-          "404": {
-            "description": "No read-along map for this book"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Get Sync Map",
-        "tags": [
-          "reading"
-        ]
-      },
-      "post": {
-        "description": "Queue a rebuild of the read-along map (write permission).",
-        "operationId": "rebuild_sync_map_api_v1_books__book_id__sync_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "book_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Book Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SyncQueued"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "409": {
-            "description": "The book has nothing to build a map from"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Rebuild Sync Map",
-        "tags": [
-          "reading"
         ]
       }
     },
@@ -8424,73 +6841,24 @@
         ]
       }
     },
-    "/api/v1/me/bookmarks": {
+    "/api/v1/me/app-passwords": {
       "get": {
-        "description": "Changes to the user's bookmarks in every book they can read, deletions included.",
-        "operationId": "bookmarks_since_api_v1_me_bookmarks_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "since",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 100,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Since"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 1000,
-              "maximum": 1000,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          }
-        ],
+        "description": "App passwords for reading apps (OPDS), newest first. Their values are never shown again.",
+        "operationId": "list_app_passwords_api_v1_me_app_passwords_get",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/BookmarkOut"
+                    "$ref": "#/components/schemas/AppPasswordOut"
                   },
-                  "title": "Response Bookmarks Since Api V1 Me Bookmarks Get",
+                  "title": "Response List App Passwords Api V1 Me App Passwords Get",
                   "type": "array"
                 }
               }
             },
-            "description": "Successful Response",
-            "headers": {
-              "EchoBook-Cursor": {
-                "description": "Send as `since` next time to get only what changed after this page",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "Successful Response"
           }
         },
         "security": [
@@ -8498,40 +6866,31 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Bookmarks Since",
+        "summary": "List App Passwords",
         "tags": [
-          "reading"
+          "opds",
+          "me"
         ]
-      }
-    },
-    "/api/v1/me/continue": {
-      "get": {
-        "description": "Books the user is part way through (not finished), most recently active first.",
-        "operationId": "continue_reading_api_v1_me_continue_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 20,
-              "maximum": 100,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
+      },
+      "post": {
+        "description": "A new app password for a reading app. The answer holds the password, this one time. It\nopens only the read-only OPDS catalog; changing the account password revokes them all.",
+        "operationId": "create_app_password_api_v1_me_app_passwords_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppPasswordCreate"
+              }
             }
-          }
-        ],
+          },
+          "required": true
+        },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ContinueItem"
-                  },
-                  "title": "Response Continue Reading Api V1 Me Continue Get",
-                  "type": "array"
+                  "$ref": "#/components/schemas/AppPasswordCreated"
                 }
               }
             },
@@ -8553,9 +6912,53 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Continue Reading",
+        "summary": "Create App Password",
         "tags": [
-          "reading"
+          "opds",
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/app-passwords/{app_password_id}": {
+      "delete": {
+        "description": "Revoke an app password: the app is signed out at its next request.",
+        "operationId": "revoke_app_password_api_v1_me_app_passwords__app_password_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app_password_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "App Password Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke App Password",
+        "tags": [
+          "opds",
+          "me"
         ]
       }
     },
@@ -8603,86 +7006,6 @@
         "summary": "Change Password",
         "tags": [
           "me"
-        ]
-      }
-    },
-    "/api/v1/me/progress": {
-      "get": {
-        "description": "Progress that changed after `since` (a cursor from `EchoBook-Cursor`, or an ISO 8601\ntime; none: everything), oldest change first, for books the user can still read.",
-        "operationId": "progress_since_api_v1_me_progress_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "since",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 100,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Since"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 500,
-              "maximum": 1000,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ProgressOut"
-                  },
-                  "title": "Response Progress Since Api V1 Me Progress Get",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response",
-            "headers": {
-              "EchoBook-Cursor": {
-                "description": "Send as `since` next time to get only what changed after this page",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Progress Since",
-        "tags": [
-          "reading"
         ]
       }
     },
@@ -8936,6 +7259,78 @@
         "summary": "Meta",
         "tags": [
           "meta"
+        ]
+      }
+    },
+    "/api/v1/opds/settings": {
+      "get": {
+        "description": "Whether the OPDS catalog is on, and where. Any signed-in user may ask.",
+        "operationId": "get_settings_api_v1_opds_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpdsSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Settings",
+        "tags": [
+          "opds"
+        ]
+      },
+      "put": {
+        "description": "Turn the OPDS catalog on or off for the whole server (administrators).",
+        "operationId": "put_settings_api_v1_opds_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpdsSettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpdsSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Put Settings",
+        "tags": [
+          "opds"
         ]
       }
     },

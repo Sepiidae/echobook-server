@@ -493,8 +493,12 @@ def first_author_sort(book_id: Any) -> Any:
     )
 
 
-def _books(repo_id: uuid.UUID, query: BookQuery) -> Select[Book]:
-    stmt = select(Book).where(Book.repo_id == repo_id, Book.status == BookStatus.READY)
+def _books(repo_id: uuid.UUID | Sequence[uuid.UUID], query: BookQuery) -> Select[Book]:
+    """Ready books of one repo, or of several (the OPDS feeds search every visible repo)."""
+    in_repo = (
+        Book.repo_id == repo_id if isinstance(repo_id, uuid.UUID) else Book.repo_id.in_(repo_id)
+    )
+    stmt = select(Book).where(in_repo, Book.status == BookStatus.READY)
     if query.q:
         pattern = f"%{_like_prefix(query.q.strip().lower())}%"
         by_person = exists().where(
@@ -542,7 +546,7 @@ def _order(stmt: Select[Book], sort: SortName) -> Select[Book]:
 
 
 async def list_books(
-    session: AsyncSession, repo_id: uuid.UUID, query: BookQuery
+    session: AsyncSession, repo_id: uuid.UUID | Sequence[uuid.UUID], query: BookQuery
 ) -> tuple[list[Book], int]:
     stmt = _books(repo_id, query)
     total = await session.scalar(select(func.count()).select_from(stmt.subquery()))

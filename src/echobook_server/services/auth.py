@@ -190,8 +190,10 @@ async def set_password(session: AsyncSession, user: User, password: str) -> None
         passwords.check_strength(password, user.username)
     except passwords.WeakPassword as exc:
         raise InvalidInput(str(exc)) from None
-    for cred in await _credentials(session, user, CredentialKind.PASSWORD):
-        await session.delete(cred)
+    # A new password signs every device out and revokes app passwords: the old one may be known.
+    for kind in (CredentialKind.PASSWORD, CredentialKind.APP_PASSWORD):
+        for cred in await _credentials(session, user, kind):
+            await session.delete(cred)
     session.add(
         Credential(
             user_id=user.id, kind=CredentialKind.PASSWORD, secret=passwords.hash_password(password)

@@ -31,6 +31,9 @@ class CredentialKind(StrEnum):
     PASSWORD = "password"  # secret: argon2id hash
     TOTP = "totp"  # secret: sealed base32 seed; data: {"confirmed": bool, "last_step": int}
     RECOVERY = "recovery"  # secret: sha256 of a one-time code; used_at once spent
+    # secret: sha256 of a random app password; data: {"name": str, "scopes": ["opds"]};
+    # used_at: last use. Read-only access for apps that only speak HTTP Basic (OPDS).
+    APP_PASSWORD = "app_password"
     # Later: passkey (M3), oidc:<provider> (M3)
 
 
