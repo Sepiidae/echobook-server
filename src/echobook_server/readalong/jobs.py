@@ -28,6 +28,9 @@ from . import ALIGNMENT, SIDECAR
 from .build import MAX_ALIGNMENT_BYTES, FileInfo, Inputs, build
 
 KIND = "sync_map"
+# The stored map goes to the database in one statement: stay well under MariaDB's default 16 MiB
+# max_allowed_packet (measured as the database driver serialises it, which is less compact).
+MAX_STORED_BYTES = 12 * 1024 * 1024
 LIMITS = Limits(timeout=120.0, max_total_bytes=512 * 1024 * 1024)
 
 
@@ -145,6 +148,13 @@ async def build_sync_map(ctx: JobContext) -> dict[str, Any]:
             document["book_id"] = str(book_id)
             document["generated_at"] = utcnow().isoformat()
             payload = _encode(document)
+            stored = max(len(payload), len(json.dumps(document)))
+            if stored > MAX_STORED_BYTES:
+                raise JobFailed(
+                    f"the read-along map is too large to store ({len(document['anchors'])} "
+                    f"anchors, {stored // (1024 * 1024)} MiB; the limit is "
+                    f"{MAX_STORED_BYTES // (1024 * 1024)} MiB)"
+                )
             session.add(
                 SyncMap(
                     book_id=book_id,

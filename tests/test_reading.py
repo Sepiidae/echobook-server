@@ -702,3 +702,193 @@ def test_comic_pages(world: World) -> None:
         ).status_code
         == 404
     )
+
+
+# -- review fixes: clocks, cursors, compression, sizes -----------------------------------------
+
+
+def _restamp(world: World, book: str, seconds_ago: float) -> None:
+    """Set ann's progress on the book to have been stamped `seconds_ago` (as a write that
+    commits late would look)."""
+    import uuid
+    from datetime import timedelta
+
+    from sqlalchemy import update
+
+    from echobook_server.models import ReadingProgress
+    from echobook_server.services.reading import server_now
+
+    async def run() -> None:
+        async with world.client.app.state.sessionmaker() as session:  # type: ignore[attr-defined]
+            now = await server_now(session)
+            await session.execute(
+                update(ReadingProgress)
+                .where(ReadingProgress.book_id == uuid.UUID(book))
+                .values(updated_at=now - timedelta(seconds=seconds_ago))
+            )
+            await session.commit()
+
+    world.client.portal.call(run)  # type: ignore[union-attr]
+
+
+def test_a_base_from_the_future_is_refused(world: World) -> None:
+    book = world.add_book([("a.epub", overlay_epub())])
+    saved = put(world, book, percent=0.1).json()
+    for future in ("2999-01-01T00:00:00Z", "9999-12-31T23:59:59.999999Z"):
+        response = put(world, book, percent=0.5, base_updated_at=future)
+        assert response.status_code == 422, response.text
+    # Nothing changed, and the real base still works.
+    assert put(world, book, percent=0.2, base_updated_at=saved["updated_at"]).status_code == 200
+    url = f"/api/v1/books/{book}/bookmarks"
+    mark = world.client.post(url, headers=world.h("ann"), json={"note": "a"}).json()
+    for future in ("2999-01-01T00:00:00Z", "9999-12-31T23:59:59.999999Z"):
+        response = world.client.patch(
+            f"{url}/{mark['id']}",
+            headers=world.h("ann"),
+            json={"note": "b", "base_updated_at": future},
+        )
+        assert response.status_code == 422, response.text
+    far = world.client.get(
+        "/api/v1/me/progress",
+        params={"since": "9999-12-31T23:59:59.999999Z"},
+        headers=world.h("ann"),
+    )
+    assert far.status_code == 200 and far.json() == []
+
+
+def test_full_pages_never_skip_a_late_commit(world: World) -> None:
+    books = [world.add_book([(f"{n}.epub", b.epub2())], title=f"Book {n}") for n in range(4)]
+    for book in books:
+        assert put(world, book, percent=0.1).status_code == 200
+    _restamp(world, books[0], 120)
+    _restamp(world, books[1], 110)
+    _restamp(world, books[3], 1000)  # "not there yet": moved into place below
+    # books[2] was stamped just now, books[3] long ago.
+
+    def page(since: str | None, limit: int) -> tuple[list[str], str]:
+        params: dict[str, Any] = {"limit": limit}
+        if since:
+            params["since"] = since
+        response = world.client.get("/api/v1/me/progress", params=params, headers=world.h("ann"))
+        assert response.status_code == 200, response.text
+        return [p["book_id"] for p in response.json()], response.headers["EchoBook-Cursor"]
+
+    first, cursor = page(None, 10)
+    assert first == [books[3], books[0], books[1], books[2]]
+    # A full page is cut back to rows older than the settle line.
+    first, cursor = page(None, 3)
+    assert first == [books[3], books[0], books[1]]
+    # A write stamped after books[1] but committed only now is still delivered.
+    _restamp(world, books[3], 100)
+    rest, cursor = page(cursor, 3)
+    assert rest == [books[3], books[2]]
+    # The partial page ends at the settle line, so the newest row comes again (harmless).
+    again, _ = page(cursor, 3)
+    assert books[2] in again and books[0] not in again
+
+
+def test_the_page_cursor_always_moves_on() -> None:
+    from dataclasses import dataclass
+    from datetime import UTC, datetime, timedelta
+
+    from echobook_server.services.reading import Cursor, _page
+
+    @dataclass
+    class Row:
+        updated_at: datetime
+        id: Any
+
+    import uuid
+
+    now = datetime(2027, 1, 1, tzinfo=UTC)
+    fresh = [Row(now - timedelta(seconds=1), uuid.uuid4()) for _ in range(3)]
+    rows, cursor = _page(fresh, None, 3, now)
+    assert len(rows) == 3 and cursor == Cursor(fresh[-1].updated_at, fresh[-1].id)
+    rows, cursor = _page(fresh[:1], None, 3, now)
+    assert cursor.at == now - timedelta(seconds=10)
+
+
+def _method(data: bytes, name: bytes, method: int) -> bytes:
+    """Rewrite the compression method of one entry, in its local and central headers."""
+    import struct
+
+    out = bytearray(data)
+    start = 0
+    while (at := out.find(name, start)) != -1:
+        start = at + 1
+        if out[at - 30 : at - 26] == b"PK\x03\x04":
+            out[at - 22 : at - 20] = struct.pack("<H", method)
+        elif out[at - 46 : at - 42] == b"PK\x01\x02":
+            out[at - 36 : at - 34] = struct.pack("<H", method)
+    return bytes(out)
+
+
+def test_unsupported_compression_and_bombs_get_422(world: World) -> None:
+    epub = overlay_epub()
+    epub = _method(epub, b"OEBPS/style.css", 99)
+    book = world.add_book([("a.epub", epub)])
+    file_id = file_of(world, book, "epub")
+    base = f"/api/v1/books/{book}/files/{file_id}/entries/"
+    assert world.client.get(base + "OEBPS/style.css", headers=world.h("ann")).status_code == 422
+    assert (
+        world.client.get(base + "OEBPS/text/ch1.xhtml", headers=world.h("ann")).status_code == 200
+    )
+
+
+def test_entry_limits_apply_to_every_entry(monkeypatch: pytest.MonkeyPatch) -> None:
+    import io
+    import zipfile
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("small-bomb.css", b" " * (200 * 1024))  # 200 KiB of spaces
+        archive.writestr("big.txt", bytes(range(256)) * 4096)  # 1 MiB, barely compressible
+        archive.writestr(zipfile.ZipInfo("stored.mp3"), bytes(range(256)) * 4096)
+    with zipfile.ZipFile(io.BytesIO(buffer.getvalue())) as archive:
+        with pytest.raises(entries.Unreadable):
+            entries._find(archive, "small-bomb.css")
+        monkeypatch.setattr(entries, "MAX_COMPRESSED_BYTES", 512 * 1024)
+        with pytest.raises(entries.Unreadable):
+            entries._find(archive, "big.txt")
+        assert entries._find(archive, "stored.mp3").file_size == 1024 * 1024
+
+
+def test_a_damaged_entry_ends_the_stream_quietly(tmp_path: Any, caplog: Any) -> None:
+    import asyncio
+    import io
+    import zipfile
+
+    import opendal
+
+    payload = bytes(range(256)) * 64
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr(zipfile.ZipInfo("a.bin"), payload)  # stored
+    data = bytearray(buffer.getvalue())
+    at = data.find(payload)
+    data[at + 100] ^= 0xFF  # the CRC no longer matches
+    (tmp_path / "book.cbz").write_bytes(bytes(data))
+    op = opendal.AsyncOperator("fs", root=str(tmp_path))
+
+    async def run() -> bytes:
+        entry = await entries.locate(op, "book.cbz", "a.bin", False)
+        return b"".join(
+            [chunk async for chunk in entries.stream(op, "book.cbz", entry, 0, entry.size)]
+        )
+
+    got = asyncio.run(run())
+    assert len(got) <= len(payload)
+    assert "stopped serving entry" in caplog.text
+
+
+def test_a_map_too_large_to_store_fails_the_job_clearly(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from echobook_server.readalong import jobs as readalong_jobs
+
+    monkeypatch.setattr(readalong_jobs, "MAX_STORED_BYTES", 200)
+    book = world.add_book([("a.epub", overlay_epub())])
+    (job,) = wait_jobs(world, "sync_map")
+    assert job["status"] == "failed"
+    assert "too large to store" in job["message"]
+    assert world.client.get(f"/api/v1/books/{book}/sync", headers=world.h("ann")).status_code == 404

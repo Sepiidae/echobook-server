@@ -25,7 +25,7 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..db import utcnow
+from ..db import db_now
 from ..models import Book, Bookmark, BookStatus, ReadingProgress, RefreshToken, User
 from . import library, repos
 from .auth import Conflict, InvalidInput
@@ -40,6 +40,7 @@ COLOR_NAMES = ("yellow", "green", "blue", "pink", "purple", "orange", "red", "gr
 _HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
 SETTLE = timedelta(seconds=10)  # how far the `since` cursor lags behind the server's clock
 TICK = timedelta(microseconds=1)
+MAX_SKEW = timedelta(minutes=5)  # how far ahead of the server a client's base may be
 _NIL = uuid.UUID(int=0)
 
 
@@ -76,6 +77,24 @@ def check_color(value: str | None) -> str | None:
     if _HEX_COLOR.fullmatch(value):
         return value.lower()
     raise InvalidInput(f"a colour is #rrggbb or one of {', '.join(COLOR_NAMES)}")
+
+
+async def server_now(session: AsyncSession) -> datetime:
+    """The database's clock, so every replica stamps and pages by the same time."""
+    now = await session.scalar(select(db_now()))
+    assert isinstance(now, datetime)
+    return _aware(now)
+
+
+def check_base(value: datetime | None, now: datetime) -> datetime | None:
+    """A client's `base_updated_at`: refused if it is later than the server could have given
+    out (a base in the future would lock every other device out)."""
+    if value is None:
+        return None
+    base = _aware(value)
+    if base > now + MAX_SKEW:
+        raise InvalidInput("base_updated_at is in the future: send the updated_at you were given")
+    return base
 
 
 def _aware(value: datetime) -> datetime:
@@ -130,13 +149,27 @@ def _after(model: Any, cursor: Cursor | None) -> Any:
     )
 
 
-def _next_cursor(rows: Sequence[Any], since: Cursor | None, limit: int, now: datetime) -> Cursor:
-    if len(rows) >= limit:  # a full page: carry on right after it
-        return Cursor(rows[-1].updated_at, rows[-1].id)
+def _page(
+    rows: Sequence[Any], since: Cursor | None, limit: int, now: datetime
+) -> tuple[list[Any], Cursor]:
+    """The rows to send and where the next listing starts.
+
+    A write can commit a little after it was stamped, so a row stamped just before the newest
+    one seen may still be on its way. Rows stamped more than SETTLE ago are taken as final:
+    a cursor may pass them, never newer ones. A partial page ends at the settle line, so what
+    changed in the last SETTLE comes again next time (the client drops what it already has by
+    `updated_at`). A full page is cut back to its settled rows; only when every row of a full
+    page is newer than that (more than a page of changes within SETTLE) does the cursor move
+    past the line, so paging always moves on."""
     settled = Cursor(now - SETTLE)
-    if since is not None and (since.at, since.id) > (settled.at, settled.id):
-        return since
-    return settled
+    line = (settled.at, settled.id)
+    if len(rows) >= limit:
+        final = [r for r in rows if (r.updated_at, r.id) <= line]
+        chosen = final or list(rows)
+        return chosen, Cursor(chosen[-1].updated_at, chosen[-1].id)
+    if since is not None and (since.at, since.id) > line:
+        return list(rows), since
+    return list(rows), settled
 
 
 async def readable_repo_ids(session: AsyncSession, user: User) -> list[uuid.UUID]:
@@ -199,11 +232,11 @@ async def put_progress(
         "finished": data.finished,
         "device_name": data.device_name.strip()[:128],
     }
-    base = _aware(data.base_updated_at) if data.base_updated_at else None
+    base = check_base(data.base_updated_at, await server_now(session))
     for _ in range(3):
         if base is not None:
             # Strictly later than what it replaces, even if the server's clock stepped back.
-            stamp = max(utcnow(), base + TICK)
+            stamp = max(await server_now(session), base + TICK)
             result = await session.execute(
                 update(ReadingProgress)
                 .where(
@@ -224,7 +257,7 @@ async def put_progress(
             # Nothing saved at all (deleted with the book's files, say): treat it as a first write.
         elif (current := await _current(session, user_id, book_id)) is not None:
             raise Stale(current)
-        now = utcnow()
+        now = await server_now(session)
         row = ReadingProgress(
             user_id=user_id, book_id=book_id, created_at=now, updated_at=now, **values
         )
@@ -252,7 +285,7 @@ async def progress_since(
     """The user's progress changed after the cursor, for books they can still read."""
     cursor = Cursor.decode(since)
     repo_ids = await readable_repo_ids(session, user)
-    now = utcnow()
+    now = await server_now(session)
     rows = list(
         (
             await session.scalars(
@@ -269,7 +302,8 @@ async def progress_since(
             )
         ).all()
     )
-    return rows, _next_cursor(rows, cursor, limit, now).encode()
+    page, after = _page(rows, cursor, limit, now)
+    return page, after.encode()
 
 
 async def continue_list(
@@ -347,7 +381,7 @@ async def list_bookmarks(
     after the cursor, deletions (tombstones) included."""
     await library.book_access(session, user, book_id)
     cursor = Cursor.decode(since)
-    now = utcnow()
+    now = await server_now(session)
     query = select(Bookmark).where(Bookmark.user_id == user.id, Bookmark.book_id == book_id)
     if cursor is None:
         query = query.where(Bookmark.deleted_at.is_(None))
@@ -360,7 +394,8 @@ async def list_bookmarks(
             )
         ).all()
     )
-    return rows, _next_cursor(rows, cursor, limit, now).encode()
+    page, after = _page(rows, cursor, limit, now)
+    return page, after.encode()
 
 
 async def bookmarks_since(
@@ -369,7 +404,7 @@ async def bookmarks_since(
     """Every change to the user's bookmarks after the cursor, across the books they can read."""
     cursor = Cursor.decode(since)
     repo_ids = await readable_repo_ids(session, user)
-    now = utcnow()
+    now = await server_now(session)
     rows = list(
         (
             await session.scalars(
@@ -386,7 +421,8 @@ async def bookmarks_since(
             )
         ).all()
     )
-    return rows, _next_cursor(rows, cursor, limit, now).encode()
+    page, after = _page(rows, cursor, limit, now)
+    return page, after.encode()
 
 
 async def create_bookmark(
@@ -413,7 +449,7 @@ async def create_bookmark(
                 raise InvalidInput("that id is taken: leave it out to get a new one")
             return existing, False
     user_id = user.id  # a rollback below expires `user`
-    now = utcnow()
+    now = await server_now(session)
     row = Bookmark(user_id=user_id, book_id=book_id, created_at=now, updated_at=now, **values)
     if data.id is not None:
         row.id = data.id
@@ -449,9 +485,9 @@ async def update_bookmark(
         Bookmark.user_id == user.id,
         Bookmark.deleted_at.is_(None),
     ]
-    stamp = utcnow()
-    if base_updated_at is not None:
-        base = _aware(base_updated_at)
+    stamp = await server_now(session)
+    base = check_base(base_updated_at, stamp)
+    if base is not None:
         where.append(Bookmark.updated_at <= base)
         stamp = max(stamp, base + TICK)
     result = await session.execute(
@@ -474,7 +510,7 @@ async def delete_bookmark(
     """Leave a tombstone, so other devices learn of the delete. Deleting twice is fine."""
     await library.book_access(session, user, book_id)
     await _bookmark(session, user, book_id, bookmark_id)
-    now = utcnow()
+    now = await server_now(session)
     await session.execute(
         update(Bookmark)
         .where(
