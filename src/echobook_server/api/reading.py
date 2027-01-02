@@ -141,9 +141,10 @@ async def put_progress(
         try:
             row = await reading.put_progress(session, user, book_id, data)
         except reading.Stale as stale:
-            await session.rollback()
             assert isinstance(stale.current, ReadingProgress)
-            return _conflict(ProgressConflict, _progress_out(stale.current))
+            current = _progress_out(stale.current)
+            await session.rollback()
+            return _conflict(ProgressConflict, current)
         out = _progress_out(row)
     await session.commit()
     return out
@@ -286,9 +287,10 @@ async def update_bookmark(
                 session, user, book_id, bookmark_id, changes, body.base_updated_at
             )
         except reading.Stale as stale:
-            await session.rollback()
             assert isinstance(stale.current, Bookmark)
-            return _conflict(BookmarkConflict, _bookmark_out(stale.current))
+            current = _bookmark_out(stale.current)
+            await session.rollback()
+            return _conflict(BookmarkConflict, current)
         out = _bookmark_out(row)
     await session.commit()
     return out
