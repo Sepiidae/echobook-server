@@ -81,7 +81,8 @@ class ImportProgress(IdMixin, TimestampMixin, Base):
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("user_account.id", ondelete="CASCADE"), index=True
     )
-    fraction: Mapped[float | None] = mapped_column(Double)  # 0..1 (double: MariaDB FLOAT is single precision)
+    # Double precision: MariaDB FLOAT is single precision.
+    fraction: Mapped[float | None] = mapped_column(Double)  # 0..1
     seconds: Mapped[float | None] = mapped_column(Double)  # into the whole audiobook
     page: Mapped[int | None]
     locator: Mapped[str | None] = mapped_column(Text)  # an EPUB CFI or the source's own

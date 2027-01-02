@@ -1987,6 +1987,145 @@
         "title": "CatalogSettingsOut",
         "type": "object"
       },
+      "ChapterChoice": {
+        "properties": {
+          "include": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Include"
+          },
+          "index": {
+            "minimum": 0.0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "index"
+        ],
+        "title": "ChapterChoice",
+        "type": "object"
+      },
+      "ChapterOut": {
+        "properties": {
+          "characters": {
+            "title": "Characters",
+            "type": "integer"
+          },
+          "href": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Href"
+          },
+          "include": {
+            "title": "Include",
+            "type": "boolean"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "preview": {
+            "title": "Preview",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "title",
+          "href",
+          "characters",
+          "preview",
+          "include"
+        ],
+        "title": "ChapterOut",
+        "type": "object"
+      },
+      "ChaptersOut": {
+        "properties": {
+          "chapters": {
+            "items": {
+              "$ref": "#/components/schemas/ChapterOut"
+            },
+            "title": "Chapters",
+            "type": "array"
+          },
+          "file_id": {
+            "format": "uuid",
+            "title": "File Id",
+            "type": "string"
+          },
+          "format": {
+            "title": "Format",
+            "type": "string"
+          },
+          "method": {
+            "enum": [
+              "toc",
+              "spine",
+              "outline",
+              "headings",
+              "pages"
+            ],
+            "title": "Method",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_id",
+          "format",
+          "method",
+          "chapters"
+        ],
+        "title": "ChaptersOut",
+        "type": "object"
+      },
+      "CheckRequest": {
+        "properties": {
+          "voice": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voice"
+          }
+        },
+        "title": "CheckRequest",
+        "type": "object"
+      },
       "CodeRequest": {
         "properties": {
           "code": {
@@ -2449,6 +2588,95 @@
         "title": "EntryPage",
         "type": "object"
       },
+      "EstimateOut": {
+        "properties": {
+          "chapters": {
+            "title": "Chapters",
+            "type": "integer"
+          },
+          "characters": {
+            "title": "Characters",
+            "type": "integer"
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost"
+          },
+          "duration_seconds": {
+            "title": "Duration Seconds",
+            "type": "integer"
+          },
+          "file_id": {
+            "format": "uuid",
+            "title": "File Id",
+            "type": "string"
+          },
+          "fits": {
+            "title": "Fits",
+            "type": "boolean"
+          },
+          "m4b_bytes": {
+            "title": "M4B Bytes",
+            "type": "integer"
+          },
+          "provider_id": {
+            "format": "uuid",
+            "title": "Provider Id",
+            "type": "string"
+          },
+          "read_titles": {
+            "title": "Read Titles",
+            "type": "boolean"
+          },
+          "requests": {
+            "title": "Requests",
+            "type": "integer"
+          },
+          "room_left_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Left Bytes"
+          },
+          "speed": {
+            "title": "Speed",
+            "type": "number"
+          },
+          "voice": {
+            "title": "Voice",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_id",
+          "provider_id",
+          "voice",
+          "speed",
+          "read_titles",
+          "chapters",
+          "characters",
+          "requests",
+          "duration_seconds",
+          "m4b_bytes",
+          "cost",
+          "room_left_bytes",
+          "fits"
+        ],
+        "title": "EstimateOut",
+        "type": "object"
+      },
       "FormatOut": {
         "properties": {
           "extension": {
@@ -2494,6 +2722,104 @@
           "extension"
         ],
         "title": "FormatOut",
+        "type": "object"
+      },
+      "GenerationIn": {
+        "description": "Every field is optional: the defaults come from your preferences, then the provider.",
+        "properties": {
+          "chapters": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ChapterChoice"
+                },
+                "maxItems": 5000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chapters"
+          },
+          "file_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Id"
+          },
+          "provider_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Id"
+          },
+          "read_titles": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read Titles"
+          },
+          "speed": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speed"
+          },
+          "voice": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voice"
+          }
+        },
+        "title": "GenerationIn",
+        "type": "object"
+      },
+      "GenerationOut": {
+        "properties": {
+          "estimate": {
+            "$ref": "#/components/schemas/EstimateOut"
+          },
+          "job_id": {
+            "format": "uuid",
+            "title": "Job Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "estimate"
+        ],
+        "title": "GenerationOut",
         "type": "object"
       },
       "GrantOut": {
@@ -4634,6 +4960,88 @@
         "title": "NewOrg",
         "type": "object"
       },
+      "NewProvider": {
+        "properties": {
+          "api_key": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Write-only",
+            "title": "Api Key"
+          },
+          "base_url": {
+            "description": "Including the API version: .../v1",
+            "maxLength": 1024,
+            "title": "Base Url",
+            "type": "string"
+          },
+          "default_voice": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Default Voice",
+            "type": "string"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "max_chunk_chars": {
+            "default": 4096,
+            "title": "Max Chunk Chars",
+            "type": "integer"
+          },
+          "max_concurrency": {
+            "default": 2,
+            "title": "Max Concurrency",
+            "type": "integer"
+          },
+          "model": {
+            "maxLength": 128,
+            "title": "Model",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 128,
+            "title": "Name",
+            "type": "string"
+          },
+          "price_per_million_chars": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Per Million Chars"
+          },
+          "voices": {
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 500,
+            "title": "Voices",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "base_url",
+          "model"
+        ],
+        "title": "NewProvider",
+        "type": "object"
+      },
       "NewRepo": {
         "properties": {
           "description": {
@@ -5049,6 +5457,40 @@
         "title": "PersonOut",
         "type": "object"
       },
+      "Preferences": {
+        "properties": {
+          "provider_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Id"
+          },
+          "read_titles": {
+            "default": true,
+            "title": "Read Titles",
+            "type": "boolean"
+          },
+          "speed": {
+            "default": 1.0,
+            "title": "Speed",
+            "type": "number"
+          },
+          "voice": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Voice",
+            "type": "string"
+          }
+        },
+        "title": "Preferences",
+        "type": "object"
+      },
       "PreviewBookOut": {
         "properties": {
           "authors": {
@@ -5273,6 +5715,19 @@
             "title": "Finished",
             "type": "boolean"
           },
+          "listen_fraction": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Listen Fraction"
+          },
           "locator": {
             "anyOf": [
               {
@@ -5289,6 +5744,19 @@
             "minimum": 0.0,
             "title": "Percent",
             "type": "number"
+          },
+          "read_fraction": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read Fraction"
           }
         },
         "title": "ProgressIn",
@@ -5355,6 +5823,29 @@
             "title": "Finished",
             "type": "boolean"
           },
+          "hidden_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hidden At"
+          },
+          "listen_fraction": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Listen Fraction"
+          },
           "locator": {
             "anyOf": [
               {
@@ -5370,6 +5861,17 @@
           "percent": {
             "title": "Percent",
             "type": "number"
+          },
+          "read_fraction": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read Fraction"
           },
           "updated_at": {
             "format": "date-time",
@@ -5390,6 +5892,278 @@
           "updated_at"
         ],
         "title": "ProgressOut",
+        "type": "object"
+      },
+      "ProviderCheck": {
+        "properties": {
+          "audio_bytes": {
+            "title": "Audio Bytes",
+            "type": "integer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "voices": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voices"
+          }
+        },
+        "required": [
+          "ok",
+          "error",
+          "voices",
+          "audio_bytes"
+        ],
+        "title": "ProviderCheck",
+        "type": "object"
+      },
+      "ProviderOut": {
+        "properties": {
+          "base_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Url"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "default_voice": {
+            "title": "Default Voice",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "has_api_key": {
+            "title": "Has Api Key",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "max_chunk_chars": {
+            "title": "Max Chunk Chars",
+            "type": "integer"
+          },
+          "max_concurrency": {
+            "title": "Max Concurrency",
+            "type": "integer"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "price_per_million_chars": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Per Million Chars"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "voices": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Voices",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "model",
+          "voices",
+          "default_voice",
+          "has_api_key",
+          "price_per_million_chars",
+          "max_chunk_chars",
+          "max_concurrency",
+          "enabled",
+          "base_url",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ProviderOut",
+        "type": "object"
+      },
+      "ProviderPatch": {
+        "description": "Omitted fields stay as they are. `api_key` replaces the key; `clear_api_key` removes it.",
+        "properties": {
+          "api_key": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Write-only",
+            "title": "Api Key"
+          },
+          "base_url": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Url"
+          },
+          "clear_api_key": {
+            "default": false,
+            "title": "Clear Api Key",
+            "type": "boolean"
+          },
+          "default_voice": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Voice"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "max_chunk_chars": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Chunk Chars"
+          },
+          "max_concurrency": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Concurrency"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "price_per_million_chars": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Per Million Chars"
+          },
+          "voices": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "maxItems": 500,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voices"
+          }
+        },
+        "title": "ProviderPatch",
         "type": "object"
       },
       "RecoveryCodes": {
@@ -5604,6 +6378,35 @@
           "role"
         ],
         "title": "RoleChange",
+        "type": "object"
+      },
+      "SampleRequest": {
+        "properties": {
+          "speed": {
+            "default": 1.0,
+            "title": "Speed",
+            "type": "number"
+          },
+          "text": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Text",
+            "type": "string"
+          },
+          "voice": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voice"
+          }
+        },
+        "title": "SampleRequest",
         "type": "object"
       },
       "SeriesOut": {
@@ -7118,6 +7921,190 @@
         "summary": "Update Book",
         "tags": [
           "library"
+        ]
+      }
+    },
+    "/api/v1/books/{book_id}/audiobook": {
+      "post": {
+        "description": "Start generating the audiobook (write permission on the book's repo). Follow the job at\n`/api/v1/jobs/{job_id}` or its event stream. One generation per book at a time (409); 413\nwhen the estimate doesn't fit in the quota.",
+        "operationId": "generate_api_v1_books__book_id__audiobook_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "book_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Book Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerationIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Generate",
+        "tags": [
+          "tts"
+        ]
+      }
+    },
+    "/api/v1/books/{book_id}/audiobook/chapters": {
+      "get": {
+        "description": "The chapters found in the book's EPUB or PDF (or in `file_id`), to review before\ngenerating (write permission).",
+        "operationId": "chapters_api_v1_books__book_id__audiobook_chapters_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "book_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Book Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "file_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "File Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChaptersOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Chapters",
+        "tags": [
+          "tts"
+        ]
+      }
+    },
+    "/api/v1/books/{book_id}/audiobook/estimate": {
+      "post": {
+        "description": "What generating would take and cost: characters (what providers bill), requests, a rough\nlength and size, and whether it fits in the repo's quota.",
+        "operationId": "estimate_api_v1_books__book_id__audiobook_estimate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "book_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Book Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerationIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstimateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Estimate",
+        "tags": [
+          "tts"
         ]
       }
     },
@@ -10265,7 +11252,7 @@
     },
     "/api/v1/me/continue": {
       "get": {
-        "description": "Books the user is part way through (not finished), most recently active first.",
+        "description": "Books the user is part way through (not finished, not hidden), most recently active\nfirst. Each item's `progress.read_fraction` and `progress.listen_fraction` are the two\nbars; `book.formats` says whether it has text, audio or both.",
         "operationId": "continue_reading_api_v1_me_continue_get",
         "parameters": [
           {
@@ -10313,6 +11300,51 @@
           }
         ],
         "summary": "Continue Reading",
+        "tags": [
+          "reading"
+        ]
+      }
+    },
+    "/api/v1/me/continue/{book_id}": {
+      "delete": {
+        "description": "Hide the book from your Continue list, on every device, until you next save progress in\nit (reading or listening). Other devices see `hidden_at` in `GET /me/progress?since=`.",
+        "operationId": "hide_from_continue_api_v1_me_continue__book_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "book_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Book Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such book, or no progress in it"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Hide From Continue",
         "tags": [
           "reading"
         ]
@@ -12989,6 +14021,418 @@
         "summary": "Update Grant",
         "tags": [
           "storage"
+        ]
+      }
+    },
+    "/api/v1/tts/preferences": {
+      "get": {
+        "description": "Your defaults for new audiobooks.",
+        "operationId": "get_preferences_api_v1_tts_preferences_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preferences"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Preferences",
+        "tags": [
+          "tts"
+        ]
+      },
+      "put": {
+        "operationId": "put_preferences_api_v1_tts_preferences_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Preferences"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preferences"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Put Preferences",
+        "tags": [
+          "tts"
+        ]
+      }
+    },
+    "/api/v1/tts/providers": {
+      "get": {
+        "description": "Enabled providers (administrators see all, with their base URLs).",
+        "operationId": "list_providers_api_v1_tts_providers_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProviderOut"
+                  },
+                  "title": "Response List Providers Api V1 Tts Providers Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Providers",
+        "tags": [
+          "tts"
+        ]
+      },
+      "post": {
+        "description": "Add a provider (administrators). The API key is sealed and never returned.",
+        "operationId": "create_provider_api_v1_tts_providers_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewProvider"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Provider",
+        "tags": [
+          "tts"
+        ]
+      }
+    },
+    "/api/v1/tts/providers/{provider_id}": {
+      "delete": {
+        "description": "Remove a provider. Jobs that were going to use it fail with a message.",
+        "operationId": "delete_provider_api_v1_tts_providers__provider_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Provider",
+        "tags": [
+          "tts"
+        ]
+      },
+      "get": {
+        "operationId": "get_provider_api_v1_tts_providers__provider_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Provider",
+        "tags": [
+          "tts"
+        ]
+      },
+      "patch": {
+        "operationId": "update_provider_api_v1_tts_providers__provider_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Provider",
+        "tags": [
+          "tts"
+        ]
+      }
+    },
+    "/api/v1/tts/providers/{provider_id}/check": {
+      "post": {
+        "description": "Ask the provider for its voices and speak a short test phrase. A failure is reported in\nthe body (with the API key removed), not as an HTTP error.",
+        "operationId": "check_provider_api_v1_tts_providers__provider_id__check_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CheckRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderCheck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Check Provider",
+        "tags": [
+          "tts"
+        ]
+      }
+    },
+    "/api/v1/tts/providers/{provider_id}/sample": {
+      "post": {
+        "description": "Hear a voice: a short MP3 of `text` (or a standard phrase), at most 300 characters. Each\nuser may ask for `ECHOBOOK_TTS_SAMPLES_PER_HOUR` new samples an hour (429 with Retry-After\nbeyond that); asking again for the same sample is served from a cache and doesn't count.",
+        "operationId": "sample_api_v1_tts_providers__provider_id__sample_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Provider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SampleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "audio/mpeg": {}
+            },
+            "description": "MP3 audio"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Sample",
+        "tags": [
+          "tts"
         ]
       }
     },
