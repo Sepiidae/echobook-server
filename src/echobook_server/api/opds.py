@@ -26,7 +26,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from ..db import utcnow
-from ..models import Author, Book, BookFile, Cover, CoverKind, Series, User
+from ..models import Author, Book, BookFile, BookStatus, Cover, CoverKind, Series, User
 from ..opds import (
     ACQUISITION,
     ATOM_ACQUISITION,
@@ -40,10 +40,12 @@ from ..opds import (
     Page,
     Publication,
     atom,
+    atom_entry,
     json_feed,
     opensearch,
+    publication_json,
 )
-from ..opds.feed import IMAGE, SORT_NEW, THUMBNAIL, FeedKind
+from ..opds.feed import ATOM_ENTRY, IMAGE, SORT_NEW, THUMBNAIL, FeedKind
 from ..security.tokens import InvalidToken
 from ..services import auth, library, repos
 from ..services import opds as service
@@ -193,6 +195,7 @@ async def _publications(session: Session, urls: Urls, books: list[Book]) -> list
         out.append(
             Publication(
                 id=f"urn:uuid:{book.id}",
+                entry_href=urls.feed(f"/books/{book.id}"),
                 title=book.title,
                 subtitle=book.subtitle,
                 updated=book.updated_at,
@@ -649,6 +652,24 @@ async def repo_series(
     return await _repo_books(
         request, user, session, repo_id, f"series/{series_id}", series.name, query, page
     )
+
+
+@_routes("/books/{book_id}")
+async def book_entry(
+    book_id: uuid.UUID, request: Request, user: Reader, session: Session
+) -> Response:
+    """One book: an OPDS 1.2 entry document, or an OPDS 2.0 publication."""
+    urls = Urls(request)
+    async with service_errors(session):
+        book, _ = await library.book_access(session, user, book_id)
+    if book.status != BookStatus.READY:  # writers see organising books in the API, not in feeds
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "not found")
+    (publication,) = await _publications(session, urls, [book])
+    headers = {"Cache-Control": FEED_CACHE, "Vary": "Authorization"}
+    if urls.v2:
+        body = json.dumps(publication_json(publication), ensure_ascii=False).encode()
+        return Response(body, media_type=OPDS2, headers=headers)
+    return Response(atom_entry(publication), media_type=ATOM_ENTRY, headers=headers)
 
 
 # -- /api/v1: the switch and app passwords -----------------------------------------------------

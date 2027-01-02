@@ -66,6 +66,7 @@ class Publication:
     series_href: str | None = None
     duration_ms: int | None = None
     acquisitions: list[Link] = field(default_factory=list)
+    entry_href: str | None = None  # its own entry document (OPDS 1.2) or publication (2.0)
     cover: Link | None = None
     thumbnail: Link | None = None
 

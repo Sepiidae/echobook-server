@@ -16,7 +16,7 @@ from .feed import (
     Page,
     Publication,
 )
-from .render import atom, json_feed, opensearch
+from .render import atom, atom_entry, json_feed, opensearch, publication_json
 
 __all__ = [
     "ACQUISITION",
@@ -32,6 +32,8 @@ __all__ = [
     "Page",
     "Publication",
     "atom",
+    "atom_entry",
     "json_feed",
     "opensearch",
+    "publication_json",
 ]

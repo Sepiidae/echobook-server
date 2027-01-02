@@ -10,6 +10,7 @@ from xml.sax.saxutils import escape, quoteattr
 from .feed import (
     ACQUISITION,
     ATOM_ACQUISITION,
+    ATOM_ENTRY,
     ATOM_NAVIGATION,
     IMAGE,
     OPDS2,
@@ -111,12 +112,18 @@ def atom(feed: Feed) -> bytes:
         if item.count is not None:
             link.set(f"{{{THREAD_NS}}}count", str(item.count))
     for publication in feed.publications:
-        _atom_entry(root, publication)
+        root.append(_atom_entry(publication))
     return b'<?xml version="1.0" encoding="UTF-8"?>\n' + tostring(root, encoding="unicode").encode()
 
 
-def _atom_entry(root: Element, book: Publication) -> None:
-    entry = SubElement(root, _a("entry"))
+def atom_entry(book: Publication) -> bytes:
+    """One publication as a standalone OPDS 1.2 entry document."""
+    body = tostring(_atom_entry(book), encoding="unicode")
+    return b'<?xml version="1.0" encoding="UTF-8"?>\n' + body.encode()
+
+
+def _atom_entry(book: Publication) -> Element:
+    entry = Element(_a("entry"))
     title = f"{book.title}: {book.subtitle}" if book.subtitle else book.title
     _text(entry, _a("title"), title)
     _text(entry, _a("id"), book.id)
@@ -141,6 +148,8 @@ def _atom_entry(root: Element, book: Publication) -> None:
     if book.description:
         _text(entry, _a("summary"), book.description, type="text")
     _text(entry, _a("content"), book.description or "", type="text")
+    if book.entry_href:
+        _link(entry, Link(book.entry_href, "alternate", ATOM_ENTRY))
     for image in (book.cover, book.thumbnail):
         if image is not None:
             _link(entry, image)
@@ -149,6 +158,7 @@ def _atom_entry(root: Element, book: Publication) -> None:
     if book.series and book.series_href:
         number = f" {book.series_index:g}" if book.series_index is not None else ""
         _link(entry, Link(book.series_href, "related", ATOM_ACQUISITION, f"{book.series}{number}"))
+    return entry
 
 
 def opensearch(title: str, template: str) -> bytes:
@@ -221,11 +231,11 @@ def json_feed(feed: Feed) -> dict[str, Any]:
             navigation.append(entry)
         out["navigation"] = navigation
     else:
-        out["publications"] = [_publication(book) for book in feed.publications]
+        out["publications"] = [publication_json(book) for book in feed.publications]
     return out
 
 
-def _publication(book: Publication) -> dict[str, Any]:
+def publication_json(book: Publication) -> dict[str, Any]:
     metadata: dict[str, Any] = {
         "@type": "http://schema.org/Audiobook" if book.audio else "http://schema.org/Book",
         "identifier": book.id,
@@ -265,9 +275,20 @@ def _publication(book: Publication) -> dict[str, Any]:
             images.append({"href": image.href, "type": image.type})
     return {
         "metadata": metadata,
-        "links": [_json_link(a) for a in book.acquisitions if a.rel == ACQUISITION],
+        "links": (
+            [{"rel": "self", "href": book.entry_href, "type": OPDS2}] if book.entry_href else []
+        )
+        + [_json_link(a) for a in book.acquisitions if a.rel == ACQUISITION],
         "images": images,
     }
 
 
-__all__ = ["IMAGE", "THUMBNAIL", "atom", "json_feed", "opensearch"]
+__all__ = [
+    "IMAGE",
+    "THUMBNAIL",
+    "atom",
+    "atom_entry",
+    "json_feed",
+    "opensearch",
+    "publication_json",
+]

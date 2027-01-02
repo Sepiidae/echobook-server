@@ -405,7 +405,7 @@ def test_opds_2_json(world: World) -> None:
     assert meta["author"][0]["name"] == "J. R. R. Tolkien"
     assert meta["narrator"][0]["name"] == "Andy Serkis"
     assert meta["belongsTo"]["series"][0]["name"] == "Middle-earth"
-    (acq,) = hobbit["links"]
+    (acq,) = [link for link in hobbit["links"] if link["rel"] == ACQ]
     assert acq["rel"] == ACQ and acq["type"] == "audio/mpeg" and acq["properties"]["size"] > 0
     assert world.client.get(acq["href"], headers=creds).status_code == 200
     assert hobbit["images"]
@@ -481,3 +481,40 @@ def test_the_feeds_see_what_the_library_api_sees(world: World) -> None:
         f"/api/v1/users/{world.ids['ann']}", headers=world.h("admin"), json={"is_active": False}
     )
     assert world.client.get("/opds", headers=ann).status_code == 401
+
+
+def test_each_book_has_an_entry_document(world: World) -> None:
+    books = _library(world)
+    enable(world)
+    creds = reader(world, "ann")
+    root = feed(world, creds, f"/opds/repos/{world.repo}/books", "acquisition")
+    entry = next(
+        e for e in root.findall(f"{A}entry") if books["epub"] in (e.findtext(f"{A}id") or "")
+    )
+    alternate = next(x for x in entry.findall(f"{A}link") if x.get("rel") == "alternate")
+    assert alternate.get("type") == "application/atom+xml;type=entry;profile=opds-catalog"
+    href = alternate.get("href") or ""
+    assert href == f"/opds/books/{books['epub']}"
+    response = world.client.get(href, headers=creds)
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/atom+xml;type=entry")
+    document: Element = SafeET.fromstring(response.content, forbid_dtd=True)
+    assert document.tag == f"{A}entry"
+    for tag in ("id", "title", "updated"):
+        assert (_one(document, f"{A}{tag}").text or "").strip()
+    assert document.findtext(f"{A}id") == f"urn:uuid:{books['epub']}"
+    assert any(x.get("rel") == ACQ for x in _links(document))
+
+    v2 = world.client.get(f"/opds/v2/books/{books['epub']}", headers=creds)
+    assert v2.headers["content-type"].startswith("application/opds+json")
+    publication = v2.json()
+    assert publication["metadata"]["identifier"] == f"urn:uuid:{books['epub']}"
+    assert publication["links"][0] == {
+        "rel": "self",
+        "href": f"/opds/v2/books/{books['epub']}",
+        "type": "application/opds+json",
+    }
+
+    cat = reader(world, "cat")
+    assert world.client.get(href, headers=cat).status_code == 404
+    assert world.client.get(f"/opds/books/{world.repo}", headers=creds).status_code == 404
