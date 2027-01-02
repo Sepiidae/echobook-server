@@ -45,7 +45,11 @@ TWO = b"""<html xmlns="http://www.w3.org/1999/xhtml"><body>
 <h1>Three</h1><p>And so it ended.</p><p>Quietly.</p></body></html>"""
 
 
-def epub(with_nav: bool = True) -> bytes:
+# Without "The End": "The Middle" then runs from one.xhtml#middle to the end of two.xhtml.
+NAV_NO_END = NAV.replace(b'  <li><a href="text/two.xhtml">The End</a></li>\n', b"")
+
+
+def epub(with_nav: bool = True, nav: bytes = NAV) -> bytes:
     nav_item = (
         '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
         if with_nav
@@ -61,5 +65,5 @@ def epub(with_nav: bool = True) -> bytes:
         ("OEBPS/images/cover.jpg", b.JPEG),
     ]
     if with_nav:
-        entries.append(("OEBPS/nav.xhtml", NAV))
+        entries.append(("OEBPS/nav.xhtml", nav))
     return b.zip_bytes(entries, stored_first=True)

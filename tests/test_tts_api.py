@@ -3,6 +3,7 @@ estimates and the job, with a fake speech provider and a fake ffmpeg (no network
 Runs on every database (see conftest.py)."""
 
 import asyncio
+import itertools
 import json
 import shutil
 import subprocess
@@ -22,6 +23,7 @@ from echobook_server.app import create_app
 from echobook_server.config import Settings
 from echobook_server.db import make_engine, make_sessionmaker, utcnow
 from echobook_server.models import Job, TtsProvider, User
+from echobook_server.readalong.text import spine_text
 from echobook_server.security.crypto import SecretBox, load_master_key
 from echobook_server.services import tts as service
 from echobook_server.tts import FFmpeg, SpeechRequest, TTSRequestError
@@ -450,3 +452,62 @@ def test_the_sweep_removes_work_no_job_will_resume(settings: Settings) -> None:
         "not-a-job",
         *(str(ids[n]) for n in ("running", "queued", "paused", "failed_recently")),
     }
+
+
+def test_generated_alignment_builds_a_sync_map_pointing_at_the_text(
+    world: World, fakes: Fakes
+) -> None:
+    """Generate with the fakes; the store step queues the read-along build, whose anchors must
+    point at the words each stretch of audio speaks, in each spine item's own text, including a
+    chapter that runs across two spine items."""
+    data = tts_books.epub(nav=tts_books.NAV_NO_END)
+    assert tts_books.NAV_NO_END != tts_books.NAV
+    book = world.add_book([("Spoken.epub", data)])
+    _provider(world)
+    started = world.client.post(f"/api/v1/books/{book}/audiobook", headers=world.h("ann"), json={})
+    assert started.status_code == 202, started.text
+    job = world.wait_job(started.json()["job_id"])
+    assert job["status"] == "done", job
+    sync_job = job["result"]["sync_job_id"]
+    assert sync_job and world.wait_job(sync_job)["status"] == "done"
+
+    doc = world.client.get(f"/api/v1/books/{book}/sync", headers=world.h("ann")).json()
+    assert doc["source"] == "generated"
+    files = {f["format"]: f["id"] for f in world.book(book)["files"]}
+    assert doc["tracks"] == [{"file_id": files["m4b"]}]
+    texts = {
+        name: spine_text(body).text
+        for name, body in (
+            ("OEBPS/text/one.xhtml", tts_books.ONE),
+            ("OEBPS/text/two.xhtml", tts_books.TWO),
+        )
+    }
+    spoken = [
+        (a["text"]["href"], texts[a["text"]["href"]][a["text"]["char"] : a["text"]["char_end"]])
+        for a in doc["anchors"]
+    ]
+    assert spoken == [
+        (
+            "OEBPS/text/one.xhtml",
+            "One\n\nIt was a bright cold day in April.\n\nThe clocks were striking thirteen.",
+        ),
+        ("OEBPS/text/one.xhtml", "Two\n\nHalfway there & still going."),
+        ("OEBPS/text/two.xhtml", "Three\n\nAnd so it ended.\n\nQuietly."),
+    ]
+    assert [a["text"]["spine"] for a in doc["anchors"]] == [1, 1, 2]
+    times = [(a["audio"]["ms"], a["audio"]["end_ms"]) for a in doc["anchors"]]
+    assert all(start < end for start, end in times)
+    assert times[1][1] == times[2][0]  # the split segment shares its time, with no gap
+    assert all(a[1] <= b[0] for a, b in itertools.pairwise(times))
+    assert doc["chapters"] == [
+        {
+            "spine": 1,
+            "href": "OEBPS/text/one.xhtml",
+            "text_length": len(texts["OEBPS/text/one.xhtml"]),
+        },
+        {
+            "spine": 2,
+            "href": "OEBPS/text/two.xhtml",
+            "text_length": len(texts["OEBPS/text/two.xhtml"]),
+        },
+    ]

@@ -1,10 +1,13 @@
 """Text and chapters out of an ebook, for audiobook generation.
 
-EPUB: the spine documents in reading order, cut into chapters where the table of contents (nav
-or NCX, any level) points; without a table of contents each spine document is a chapter, named
-after its first heading. PDF: the outline's entries (by page); without an outline, lines that
-look like chapter headings ("Chapter 12", "CHAPTER XII", "Part Two"); failing that, groups of
-pages. Everything runs under the metadata extractors' limits (zip bombs, XML entities, time).
+EPUB: the spine items in reading order, each read as the clients read it
+(`readalong.text.spine_text`), cut into chapters where the table of contents (nav or NCX, any
+level) points; without a table of contents each spine item is a chapter, named after its first
+heading. A chapter remembers which spine items, and which character range of each, it was made
+from (`Piece`), so the read-along alignment can point into the spine items' own text. PDF: the
+outline's entries (by page); without an outline, lines that look like chapter headings
+("Chapter 12", "CHAPTER XII", "Part Two"); failing that, groups of pages. Everything runs under
+the metadata extractors' limits (zip bombs, XML entities, time).
 
 Chapters the listener probably doesn't want (contents, copyright, index...) and empty ones are
 marked ``include=False``, so the review screen can show them unticked.
@@ -12,27 +15,28 @@ marked ``include=False``, so the review screen can show them unticked.
 
 from __future__ import annotations
 
-import posixpath
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from html.parser import HTMLParser
 from pathlib import Path
-from typing import IO, Literal
+from typing import IO, Any, Literal
 
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
 from ..metadata import text as meta_text
-from ..metadata.epub import _Manifest, _nav_toc, _ncx_toc, _opf_path
+from ..metadata.epub import _Manifest, _nav_toc, _ncx_toc
 from ..metadata.model import TocEntry
-from ..metadata.safety import Budget, Deadline, ExtractionError, Limits, SafeZip, local
+from ..metadata.safety import Budget, Deadline, ExtractionError, Limits, SafeZip
+from ..readalong.package import Package, read_package
+from ..readalong.text import SpineText, spine_text
 from .text import Chapter, normalize
 
 Detection = Literal["toc", "spine", "outline", "headings", "pages"]
 SUPPORTED = ("epub", "pdf")
 PAGES_PER_CHAPTER = 10
 MAX_TEXT_CHARS = 20_000_000  # a very long book is ~5M characters
+PIECE_SEPARATOR = "\n\n"  # between a chapter's pieces in its text
 _SKIP_TITLES = re.compile(
     r"^\s*(table of contents|contents|copyright|copyright page|index|also by .*|"
     r"other books by .*|about the publisher|cover|title page|half title|imprint|colophon)\s*$",
@@ -42,19 +46,31 @@ _HEADING_LINE = re.compile(
     r"^\s*(chapter|part|book|prologue|epilogue|kapitel|chapitre|cap[ií]tulo)\b[^\n]{0,60}$",
     re.IGNORECASE,
 )
-_BLOCKS = frozenset(
-    {
-        "p", "div", "section", "article", "aside", "header", "footer", "blockquote", "li", "ul",
-        "ol", "dl", "dt", "dd", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "table", "pre", "br",
-        "hr", "figure", "figcaption", "body", "nav",
-    }
-)  # fmt: skip
-_SKIP = frozenset({"head", "script", "style", "title", "svg", "math", "rt", "rp"})
-_HEADINGS = ("h1", "h2", "h3")
 
 
 class UnsupportedBook(Exception):
     """The file's format can't be read aloud (yet), or it holds no text."""
+
+
+@dataclass(frozen=True)
+class Piece:
+    """Part of a chapter: characters ``start``..``end`` of spine item ``spine`` (its index in the
+    package's spine, as the read-along builder counts), whose plain text is ``length`` long."""
+
+    spine: int
+    href: str
+    start: int
+    end: int
+    length: int
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "spine": self.spine,
+            "href": self.href,
+            "start": self.start,
+            "end": self.end,
+            "length": self.length,
+        }
 
 
 @dataclass
@@ -63,6 +79,8 @@ class DetectedChapter:
     text: str
     href: str | None = None
     include: bool = True
+    # EPUB: where the text came from. The text is the pieces' text joined by PIECE_SEPARATOR.
+    pieces: list[Piece] = field(default_factory=list)
 
     def as_chapter(self, title: str | None = None) -> Chapter:
         return Chapter(title=self.title if title is None else title, text=self.text, href=self.href)
@@ -75,119 +93,68 @@ class Detected:
     chapters: list[DetectedChapter] = field(default_factory=list)
 
 
-# -- HTML to text ------------------------------------------------------------------------------
-
-
-class _TextParser(HTMLParser):
-    """Body text of an XHTML document with paragraph breaks, the offset of every element id, and
-    the first heading."""
-
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self.parts: list[str] = []
-        self.length = 0
-        self.ids: dict[str, int] = {}
-        self._skip = 0
-        self._heading: list[str] | None = None
-        self.heading = ""
-
-    def _add(self, value: str) -> None:
-        self.parts.append(value)
-        self.length += len(value)
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        name = tag.lower().rsplit(":", 1)[-1]
-        for key, value in attrs:
-            if key in ("id", "name") and value and value not in self.ids:
-                self.ids[value] = self.length
-        if name in _SKIP:
-            self._skip += 1
-        elif name in _BLOCKS:
-            self._add("\n\n")
-        if name in _HEADINGS and not self.heading and self._heading is None:
-            self._heading = []
-
-    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        self.handle_starttag(tag, attrs)
-        name = tag.lower().rsplit(":", 1)[-1]
-        if name in _SKIP:
-            self._skip -= 1
-
-    def handle_endtag(self, tag: str) -> None:
-        name = tag.lower().rsplit(":", 1)[-1]
-        if name in _SKIP:
-            self._skip = max(0, self._skip - 1)
-        elif name in _BLOCKS:
-            self._add("\n\n")
-        if name in _HEADINGS and self._heading is not None:
-            self.heading = " ".join("".join(self._heading).split())
-            self._heading = None
-
-    def handle_data(self, data: str) -> None:
-        if self._skip:
-            return
-        self._add(data)
-        if self._heading is not None:
-            self._heading.append(data)
-
-    @property
-    def text(self) -> str:
-        return "".join(self.parts)
-
-
-def html_text(data: bytes) -> _TextParser:
-    parser = _TextParser()
-    parser.feed(data.decode("utf-8", "replace"))
-    parser.close()
-    return parser
-
-
 # -- EPUB --------------------------------------------------------------------------------------
-
-
-def _spine(package: object, manifest: _Manifest) -> list[str]:
-    paths: list[str] = []
-    spine = next((e for e in package if local(e.tag) == "spine"), None)  # type: ignore[attr-defined]
-    if spine is None:
-        return paths
-    for ref in spine:
-        if local(ref.tag) != "itemref" or ref.get("linear", "yes") == "no":
-            continue
-        item = manifest.by_id.get(ref.get("idref", ""))
-        if item is None or "html" not in item.get("media-type", ""):
-            continue
-        paths.append(item["path"])
-    return paths
 
 
 def _epub(fh: IO[bytes], limits: Limits) -> Detected:
     deadline = Deadline(limits.timeout)
     archive = SafeZip(fh, limits, Budget(limits), deadline)
-    opf = _opf_path(archive)
-    package = archive.read_xml(opf)
-    manifest = _Manifest(package, posixpath.dirname(opf))
-    spine = _spine(package, manifest)
-    docs: dict[str, _TextParser] = {}
+    package = read_package(archive)
+    docs: dict[int, SpineText] = {}
     total = 0
-    for path in spine:
-        found = archive.find(path)
+    for index, item in enumerate(package.spine):
+        media_type = package.media_types().get(item.href, "")
+        if not item.linear or "html" not in media_type:
+            continue
+        found = archive.find(item.href)
         if found is None:
             continue
-        parsed = html_text(archive.read(found))
-        total += parsed.length
+        parsed = spine_text(archive.read(found))
+        total += len(parsed.text)
         if total > MAX_TEXT_CHARS:
             raise ExtractionError("the book has too much text to read aloud")
-        docs[path] = parsed
-    order = [p for p in spine if p in docs]
+        docs[index] = parsed
+    order = sorted(docs)
 
-    toc: list[TocEntry] = []
+    toc = _toc(archive, package, limits)
+    # Where each TOC entry starts: (spine index, offset in that item's text).
+    starts: dict[tuple[int, int], tuple[str, str]] = {}
+    for entry in toc:
+        if not entry.href:
+            continue
+        path, _, fragment = entry.href.partition("#")
+        spine = package.spine_index(path)
+        if spine is None or spine not in docs:
+            continue
+        offset = docs[spine].ids.get(fragment, 0) if fragment else 0
+        starts.setdefault((spine, offset), (entry.title, entry.href))
+    if len(starts) >= 2 or (starts and len(order) == 1):
+        chapters = _cut(package, order, docs, sorted(starts.items()))
+        _fill(chapters, docs)
+        return Detected("epub", "toc", chapters)
+    chapters = []
+    for spine in order:
+        doc = docs[spine]
+        href = package.spine[spine].href
+        chapters.append(
+            DetectedChapter(
+                doc.heading or doc.title, "", href, pieces=[_piece(package, docs, spine, 0, None)]
+            )
+        )
+    _fill(chapters, docs)
+    return Detected("epub", "spine", chapters)
+
+
+def _toc(archive: SafeZip, package: Package, limits: Limits) -> list[TocEntry]:
+    manifest = _Manifest.__new__(_Manifest)
+    manifest.by_id = package.items
     nav = manifest.with_property("nav")
     ncx = next(
-        (i for i in manifest.by_id.values() if i.get("media-type") == "application/x-dtbncx+xml"),
+        (i for i in package.items.values() if i.get("media-type") == "application/x-dtbncx+xml"),
         None,
     )
     for kind, item in (("nav", nav), ("ncx", ncx)):
-        if toc or item is None:
+        if item is None:
             continue
         found = archive.find(item["path"])
         if found is None:
@@ -195,52 +162,50 @@ def _epub(fh: IO[bytes], limits: Limits) -> Detected:
         try:
             toc = (_nav_toc if kind == "nav" else _ncx_toc)(archive, found, limits)
         except ExtractionError:
-            toc = []
+            continue
+        if toc:
+            return toc
+    return []
 
-    # Where each TOC entry starts: (spine position, offset in that document).
-    starts: dict[tuple[int, int], tuple[str, str]] = {}
-    for entry in toc:
-        if not entry.href:
-            continue
-        path, _, fragment = entry.href.partition("#")
-        if path not in order:
-            continue
-        offset = docs[path].ids.get(fragment, 0) if fragment else 0
-        starts.setdefault((order.index(path), offset), (entry.title, entry.href))
-    if len(starts) >= 2 or (starts and len(order) == 1):
-        return Detected("epub", "toc", _cut(order, docs, sorted(starts.items())))
-    chapters = []
-    for path in order:
-        doc = docs[path]
-        chapters.append(DetectedChapter(doc.heading, normalize(doc.text), path))
-    return Detected("epub", "spine", chapters)
+
+def _piece(
+    package: Package, docs: dict[int, SpineText], spine: int, start: int, end: int | None
+) -> Piece:
+    length = len(docs[spine].text)
+    return Piece(spine, package.spine[spine].href, start, length if end is None else end, length)
 
 
 def _cut(
-    order: list[str],
-    docs: dict[str, _TextParser],
+    package: Package,
+    order: list[int],
+    docs: dict[int, SpineText],
     starts: list[tuple[tuple[int, int], tuple[str, str]]],
 ) -> list[DetectedChapter]:
-    chapters: list[DetectedChapter] = []
+    bounds: list[tuple[tuple[int, int], str, str | None]] = []
     first = starts[0][0]
-    if first != (0, 0):  # text before the first entry (title page, dedication...)
-        chapters.append(DetectedChapter("", _span(order, docs, (0, 0), first), order[0]))
-    for i, ((position, (title, href))) in enumerate(starts):
-        end = starts[i + 1][0] if i + 1 < len(starts) else (len(order), 0)
-        chapters.append(DetectedChapter(title, _span(order, docs, position, end), href))
+    if first > (order[0], 0):  # text before the first entry (title page, dedication...)
+        bounds.append(((order[0], 0), "", package.spine[order[0]].href))
+    bounds += [(position, title, href) for position, (title, href) in starts]
+    chapters = []
+    for i, (start, title, href) in enumerate(bounds):
+        end = bounds[i + 1][0] if i + 1 < len(bounds) else (order[-1] + 1, 0)
+        pieces = []
+        for spine in order:
+            if spine < start[0] or spine > end[0] or (spine == end[0] and end[1] == 0):
+                continue
+            a = start[1] if spine == start[0] else 0
+            b = end[1] if spine == end[0] else None
+            pieces.append(_piece(package, docs, spine, a, b))
+        chapters.append(DetectedChapter(title, "", href, pieces=pieces))
     return chapters
 
 
-def _span(
-    order: list[str], docs: dict[str, _TextParser], start: tuple[int, int], end: tuple[int, int]
-) -> str:
-    pieces: list[str] = []
-    for index in range(start[0], min(end[0], len(order) - 1) + 1):
-        text = docs[order[index]].text
-        a = start[1] if index == start[0] else 0
-        b = end[1] if index == end[0] else len(text)
-        pieces.append(text[a:b])
-    return normalize("\n\n".join(pieces))
+def _fill(chapters: list[DetectedChapter], docs: dict[int, SpineText]) -> None:
+    """Set each EPUB chapter's text from its pieces, dropping pieces with no text."""
+    for chapter in chapters:
+        kept = [p for p in chapter.pieces if docs[p.spine].text[p.start : p.end].strip()]
+        chapter.pieces = kept
+        chapter.text = PIECE_SEPARATOR.join(docs[p.spine].text[p.start : p.end] for p in kept)
 
 
 # -- PDF ---------------------------------------------------------------------------------------

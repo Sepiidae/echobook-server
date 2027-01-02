@@ -158,7 +158,9 @@ def _int(value: Any) -> int | None:
 def from_alignment(inputs: Inputs, package: Package) -> dict[str, Any] | None:
     """From EchoBook's generated `alignment.json` (tts/engine.py, version 1), matched to the
     book's audio: one audio file is the M4B (chapters start at `m4b_start_ms`); several are the
-    chapter MP3s, matched by name, else taken in order."""
+    chapter MP3s, matched by name, else taken in order. With `"offsets": "spine"`
+    (tts/alignment.py) each text segment names its own spine item (`href`) and counts characters
+    in that item's plain text (readalong/text.py); otherwise the chapter's `href` is used."""
     if inputs.alignment is None or len(inputs.alignment) > MAX_ALIGNMENT_BYTES:
         return None
     audio = inputs.audio
@@ -188,17 +190,37 @@ def from_alignment(inputs: Inputs, package: Package) -> dict[str, Any] | None:
     chapters: list[dict[str, Any]] = []
     used: list[FileInfo] = []
     audible = [c for c in data["chapters"] if isinstance(c, dict) and c.get("segments")]
+    places: dict[str, dict[str, Any] | None] = {}
+
+    def place(href: str) -> dict[str, Any] | None:
+        if href not in places:
+            places[href] = _text(epub, package, href) or _text(
+                epub, package, posixpath.join(posixpath.dirname(package.opf), href.split("#")[0])
+            )
+        return places[href]
+
+    # Offsets per spine item (tts/alignment.py): each text segment names its spine item, and
+    # the spine items' lengths are listed once.
+    per_spine = data.get("offsets") == "spine"
+    if per_spine:
+        for item in data.get("spine_items") or []:
+            if not isinstance(item, dict) or not isinstance(item.get("href"), str):
+                continue
+            text = place(item["href"])
+            length = _int(item.get("text_length"))
+            if text is not None and length is not None:
+                chapters.append(
+                    {"spine": text["spine"], "href": text["href"], "text_length": length}
+                )
     for n, chapter in enumerate(audible):
         href = chapter.get("href")
         if isinstance(href, str) and href:
-            text = _text(epub, package, href) or _text(
-                epub, package, posixpath.join(posixpath.dirname(package.opf), href.split("#")[0])
-            )
+            text = place(href)
         else:
             index = _int(chapter.get("index"))
             spine = linear[index] if index is not None and index < len(linear) else None
             text = _text(epub, package, package.spine[spine].href) if spine is not None else None
-        if text is None:
+        if text is None and not per_spine:
             continue
         if single is not None:
             target, base = single, _int(chapter.get("m4b_start_ms"))
@@ -211,19 +233,25 @@ def from_alignment(inputs: Inputs, package: Package) -> dict[str, Any] | None:
             base = 0
             if target is None:
                 continue
-        if target not in used:
-            used.append(target)
         length = _int(chapter.get("text_length"))
-        if length is not None:
+        if length is not None and text is not None and not per_spine:
             chapters.append({"spine": text["spine"], "href": text["href"], "text_length": length})
         for segment in chapter["segments"]:
             if not isinstance(segment, dict) or segment.get("kind") == "title":
+                continue
+            where = text
+            if per_spine:
+                own = segment.get("href")
+                where = place(own) if isinstance(own, str) and own else None
+            if where is None:
                 continue
             keys = ("char_start", "char_end", "start_ms", "end_ms")
             values = [_int(segment.get(k)) for k in keys]
             if any(v is None for v in values):
                 continue
             char_start, char_end, start_ms, end_ms = (v or 0 for v in values)
+            if target not in used:
+                used.append(target)
             anchors.append(
                 {
                     "audio": {
@@ -233,7 +261,7 @@ def from_alignment(inputs: Inputs, package: Package) -> dict[str, Any] | None:
                         "end_ms": base + max(end_ms, start_ms),
                     },
                     "text": {
-                        **text,
+                        **where,
                         "fragment": None,
                         "char": char_start,
                         "char_end": max(char_end, char_start),

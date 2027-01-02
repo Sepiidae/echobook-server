@@ -1,7 +1,7 @@
 """tts_provider (sealed API keys) and tts_preference
 
 Revision ID: 32f274bc4c17
-Revises: 5182ad8aa5e7
+Revises: 17becee38511
 Create Date: 2027-01-01 19:24:25.400283
 """
 
@@ -13,7 +13,7 @@ from alembic import op
 import echobook_server.db
 
 revision: str = "32f274bc4c17"
-down_revision: str | None = "5182ad8aa5e7"
+down_revision: str | None = "17becee38511"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

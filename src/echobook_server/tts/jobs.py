@@ -44,12 +44,14 @@ from ..models import (
     TtsProvider,
     User,
 )
+from ..readalong import jobs as readalong_jobs
 from ..security.crypto import SecretBox
 from ..services import ingest as ingest_service
 from ..services import library
 from ..services import tts as service
 from ..services.auth import AuthError
 from ..services.orgs import Forbidden, NotFound
+from .alignment import to_spine
 from .client import SpeechClient, TTSError
 from .engine import ALIGNMENT_FILE as ALIGNMENT
 from .engine import AudiobookGenerator, BookMetadata, GenerationOptions, Progress, VoiceSettings
@@ -140,7 +142,14 @@ async def _chapters(run: Run) -> list[dict[str, Any]]:
     finally:
         local.unlink(missing_ok=True)
     data = [
-        {"index": index, "title": c.title, "text": c.text, "href": c.href} for index, c in chosen
+        {
+            "index": index,
+            "title": c.title,
+            "text": c.text,
+            "href": c.href,
+            "pieces": [p.to_json() for p in found.chapters[index].pieces],
+        }
+        for index, c in chosen
     ]
     tmp = path.with_name(path.name + ".tmp")
     await asyncio.to_thread(tmp.write_text, json.dumps(data, ensure_ascii=False), "utf-8")
@@ -275,11 +284,15 @@ def _m4b_chapters(alignment: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
-async def _store(run: Run, m4b: Path, alignment_path: Path) -> dict[str, Any]:
+async def _store(
+    run: Run, m4b: Path, alignment_path: Path, chapters: list[dict[str, Any]]
+) -> dict[str, Any]:
     """Copy the M4B into the book's folder as a file of the book, charged to the repo's quota,
-    and write `alignment.json` beside it (a sidecar, like metadata.opf, which the read-along
-    sync job reads). An M4B already added by an earlier run (same content) is kept."""
+    write `alignment.json` beside it (a sidecar, like metadata.opf, its offsets moved into the
+    spine items), and queue the read-along sync job that reads it. An M4B already added by an
+    earlier run (same content) is kept."""
     alignment = json.loads(await asyncio.to_thread(alignment_path.read_text, "utf-8"))
+    to_spine(alignment, chapters)
     title = safe_name(run.book.title, "Audiobook")[:100]
     size = m4b.stat().st_size
     sha = await asyncio.to_thread(_sha256, m4b)
@@ -333,11 +346,15 @@ async def _store(run: Run, m4b: Path, alignment_path: Path) -> dict[str, Any]:
         assert fresh is not None
         await where.op.write(where.full(f"{fresh.folder}/{ALIGNMENT}"), document)
         await library.write_sidecar(session, where, fresh)
+        sync = None
+        if await readalong_jobs.wanted(session, where, fresh):
+            sync = await readalong_jobs.enqueue(session, run.ctx.owner_user_id, fresh)
     return {
         "book_id": str(run.book.id),
         "m4b_file_id": str(existing.id),
         "alignment": ALIGNMENT,
         "duration_ms": alignment.get("duration_ms"),
+        "sync_job_id": str(sync.id) if sync is not None else None,
     }
 
 
@@ -402,7 +419,7 @@ async def _generate(run: Run) -> dict[str, Any]:
             alignment = generator.work_dir / ALIGNMENT
             if not (m4b.is_file() and alignment.is_file()):
                 await assemble()
-            return await _store(run, m4b, alignment)
+            return await _store(run, m4b, alignment, chapters)
 
         stored = await ctx.run_task("store", store) or {}
     finally:
