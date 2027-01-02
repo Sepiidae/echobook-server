@@ -119,6 +119,23 @@ def test_sessions_list_and_revoke(client: TestClient) -> None:
     assert [s["device_name"] for s in left] == ["laptop"]
 
 
+def test_sessions_mark_the_callers_own(client: TestClient) -> None:
+    setup_admin(client)
+    phone = login(client, "admin", ADMIN["password"], device="phone")
+    laptop = login(client, "admin", ADMIN["password"], device="laptop")
+
+    def current(tokens: dict[str, object]) -> list[str]:
+        sessions = client.get("/api/v1/me/sessions", headers=bearer(tokens)).json()
+        return [s["device_name"] for s in sessions if s["current"]]
+
+    assert current(phone) == ["phone"]
+    assert current(laptop) == ["laptop"]
+    # a refreshed access token still belongs to the same session
+    rotated = client.post("/api/v1/auth/refresh", json={"refresh_token": phone["refresh_token"]})
+    assert rotated.status_code == 200
+    assert current(rotated.json()) == ["phone"]
+
+
 def test_signing_key_survives_a_restart(settings: Settings) -> None:
     with TestClient(create_app(settings)) as first:
         tokens = admin_tokens(first)

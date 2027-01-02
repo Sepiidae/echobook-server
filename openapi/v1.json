@@ -3438,6 +3438,10 @@
       },
       "SessionOut": {
         "properties": {
+          "current": {
+            "title": "Current",
+            "type": "boolean"
+          },
           "device_name": {
             "title": "Device Name",
             "type": "string"
@@ -3462,7 +3466,8 @@
           "id",
           "device_name",
           "last_refreshed_at",
-          "expires_at"
+          "expires_at",
+          "current"
         ],
         "title": "SessionOut",
         "type": "object"
@@ -5912,7 +5917,7 @@
     },
     "/api/v1/me/sessions": {
       "get": {
-        "description": "Devices that are signed in.",
+        "description": "Devices that are signed in. `current` marks the one making this request.",
         "operationId": "list_sessions_api_v1_me_sessions_get",
         "responses": {
           "200": {
