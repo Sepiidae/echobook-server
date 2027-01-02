@@ -65,6 +65,8 @@ from .models import (
     ResponseTooLarge,
     SourceInfo,
 )
+from .progress import apply as progress_into_reading
+from .progress import on_organised
 
 
 @dataclass(frozen=True)
@@ -607,6 +609,12 @@ async def _save_progress(
         else:
             for key, value in values.items():
                 setattr(existing, key, value)
+        await session.flush()
+        record = await session.get(ImportRecord, record_id)
+        if record is not None:
+            await service.refresh_record(session, record)
+            # Here already: into the user's reading progress now (else when it arrives).
+            await progress_into_reading(session, record)
 
 
 # -- the identify job's view of an imported item -----------------------------------------------
@@ -633,3 +641,4 @@ async def refine(
 
 
 ingest_jobs.REFINERS[IngestSource.IMPORT] = refine
+ingest_jobs.ORGANISED[IngestSource.IMPORT] = on_organised

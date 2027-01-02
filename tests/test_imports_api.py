@@ -21,7 +21,7 @@ from sqlalchemy import select
 from echobook_server.app import create_app
 from echobook_server.config import Settings
 from echobook_server.db import make_engine, make_sessionmaker
-from echobook_server.models import ImportConnection, ImportProgress, ImportRecord
+from echobook_server.models import ImportConnection, ImportProgress, ImportRecord, Job
 
 from . import metadata_builders as b
 from .helpers import admin_tokens, bearer, login
@@ -187,10 +187,20 @@ MP3 = b.mp3()
 EPUB = b.epub3()
 
 
-def mock_abs(router: respx.Router, *, admin: bool = False, updated: int | None = None) -> None:
+def mock_abs(
+    router: respx.Router,
+    *,
+    admin: bool = False,
+    updated: int | None = None,
+    listened: tuple[float, int] | None = None,
+) -> None:
     me = abs_json("me.json")
     if admin:
         me["type"] = "admin"
+    if listened is not None:  # (progress, lastUpdate in ms) for li-1
+        for entry in me["mediaProgress"]:
+            if entry["libraryItemId"] == "li-1":
+                entry["progress"], entry["lastUpdate"] = listened
     item = abs_json("item_li-1.json")
     if updated is not None:
         item["updatedAt"] = updated
@@ -631,6 +641,9 @@ def test_storyteller_import_brings_read_along_audio_tracks_and_progress(world: W
     formats = sorted(f["format"] for f in book["files"])
     # The aligned EPUB 3 and the plain one, and the zipped tracks unpacked.
     assert formats == ["epub", "epub", "mp3", "mp3"], book["files"]
+    # The aligned EPUB 3 (Media Overlays) asks for the book's read-along sync map.
+    builds = [j for j in db_rows(world.settings, Job) if j.kind == "sync_map"]
+    assert any(j.params.get("book_id") == moby["book_id"] for j in builds), builds
     progress = db_rows(world.settings, ImportProgress)
     assert len(progress) == 2
     assert {str(p.user_id) for p in progress} == {world.ids["ann"]}
@@ -969,3 +982,49 @@ def test_admins_can_refuse_private_networks_for_imports(
         tested = client.post(f"/api/v1/imports/{connection}/test", headers=world.h("ann"))
     assert tested.json()["ok"] is False
     assert "private network" in tested.json()["error"], tested.json()
+
+
+def test_imported_progress_reaches_reading_progress_newest_wins(world: World) -> None:
+    connection = world.create().json()["id"]
+    with respx.mock(assert_all_called=False) as router:
+        mock_abs(router)
+        assert world.sync(connection)["status"] == "done"
+        (record,) = world.settle(connection)
+    book = record["book_id"]
+
+    def mine() -> dict[str, Any]:
+        response = world.client.get(f"/api/v1/books/{book}/progress", headers=world.h("ann"))
+        assert response.status_code == 200, response.text
+        return dict(response.json())
+
+    # The book arrived after the job saved the source's progress: it came along then.
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        if (
+            world.client.get(f"/api/v1/books/{book}/progress", headers=world.h("ann")).status_code
+            == 200
+        ):
+            break
+        time.sleep(0.05)
+    got = mine()
+    assert got["percent"] == 0.25 and got["audio_seconds"] == 9000.125
+    assert got["locator"] == {"type": "epub", "cfi": "epubcfi(/6/14!/4/2/1:0)"}
+    assert got["device_name"] == "Import"
+
+    # ann reads on here: an older source place doesn't overwrite hers.
+    put = world.client.put(
+        f"/api/v1/books/{book}/progress",
+        headers=world.h("ann"),
+        json={"percent": 0.5, "base_updated_at": got["updated_at"]},
+    )
+    assert put.status_code == 200, put.text
+    with respx.mock(assert_all_called=False) as router:
+        mock_abs(router)
+        assert world.sync(connection, full=True)["status"] == "done"
+    assert mine()["percent"] == 0.5
+
+    # A newer place on the source wins.
+    with respx.mock(assert_all_called=False) as router:
+        mock_abs(router, listened=(0.75, 4102444800000))  # 2100-01-01
+        assert world.sync(connection)["status"] == "done"
+    assert mine()["percent"] == 0.75

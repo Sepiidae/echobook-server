@@ -8,6 +8,7 @@ Writes go through `ctx.owned()`, so a run that lost its lease can't write."""
 
 import asyncio
 import contextlib
+import logging
 import os
 import time
 import uuid
@@ -69,6 +70,7 @@ from ..services.orgs import Forbidden
 from . import staging
 from .paths import safe_name
 
+log = logging.getLogger(__name__)
 UNEXPECTED = "something went wrong while handling this book"
 COVER_NAMES = ("cover", "folder", "front")
 ORPHAN_AGE_SECONDS = 3600
@@ -82,6 +84,10 @@ Refiner = Callable[
     [AsyncSession, IngestItem, BookMetadata], Awaitable[tuple[BookMetadata, bool | None]]
 ]
 REFINERS: dict[str, Refiner] = {}
+# ...and are told when their item's book is ready (an import brings reading progress along).
+# A failure there is logged, never the organise job's.
+Organised = Callable[[AsyncSession, IngestItem, uuid.UUID], Awaitable[None]]
+ORGANISED: dict[str, Organised] = {}
 
 
 @dataclass(frozen=True)
@@ -906,6 +912,14 @@ async def _finish(
             .values(status=IngestStatus.DONE, updated_at=utcnow())
             .execution_options(synchronize_session=False)
         )
+    after = ORGANISED.get(item.source)
+    if after is not None:
+        try:
+            async with env.maker() as session:
+                await after(session, item, book_id)
+                await session.commit()
+        except Exception:
+            log.exception("a follow-up of an organised %s item failed", item.source)
     return {"book_id": str(book_id)}
 
 
