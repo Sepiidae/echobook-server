@@ -1,6 +1,6 @@
 [project]
 name = "echobook-server"
-version = "0.6.0"
+version = "0.7.0"
 description = "EchoBook REST API: ebook and audiobook library manager"
 readme = "README.md"
 license = "MIT"
