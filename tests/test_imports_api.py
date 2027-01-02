@@ -595,7 +595,9 @@ def mock_storyteller(router: respx.Router) -> None:
             return httpx.Response(200, content=tracks, headers={"Content-Type": "application/zip"})
         if fmt == "audiobook":
             return httpx.Response(200, content=b.m4b(), headers={"Content-Type": "audio/mp4"})
-        return httpx.Response(200, content=EPUB, headers={"Content-Type": "application/epub+zip"})
+        # Each book its own bytes: the same file in two books would be a duplicate to review.
+        book = EPUB if request.url.path.endswith("7a80/files") else b.epub2()
+        return httpx.Response(200, content=book, headers={"Content-Type": "application/epub+zip"})
 
     router.get(f"{ST}/api/v2/server/details").respond(json=st("details.json"))
     router.get(f"{ST}/api/v2/user").respond(json=st("user.json"))
