@@ -156,6 +156,7 @@ async def _worker(settings: Settings, slots: int | None) -> int:
     from .jobs import Worker, default_registry
     from .security.crypto import SecretBox, load_master_key
     from .services import catalogs as catalog_service
+    from .tts import jobs as _tts_jobs  # noqa: F401 - registers the audiobook job kind
 
     slots = settings.workers if slots is None else slots
     if slots < 1:

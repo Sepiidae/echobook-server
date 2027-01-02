@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     # PATH unless these name them; EchoBook doesn't bundle them.
     ffmpeg_path: str = ""
     ffprobe_path: str = ""
+    # Scratch space for audiobook generation (chunk audio, chapter files), default
+    # <data_dir>/tts. A job resumes from what is here, so keep it on a persistent disk.
+    tts_work_dir: Path | None = None
     # Job queue. Each server process runs a worker with this many slots (0: none; then run
     # `echobook worker` processes instead). Several replicas and workers can share one queue.
     workers: int = Field(default=2, ge=0)
@@ -78,6 +81,9 @@ class Settings(BaseSettings):
 
     def resolved_staging_dir(self) -> Path:
         return self.staging_dir or self.data_dir / "staging"
+
+    def resolved_tts_work_dir(self) -> Path:
+        return self.tts_work_dir or self.data_dir / "tts"
 
     def resolved_database_url(self) -> str:
         if self.database_url:

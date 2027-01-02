@@ -23,6 +23,7 @@ from .api import orgs as orgs_api
 from .api import reading as reading_api
 from .api import repos as repos_api
 from .api import storage as storage_api
+from .api import tts as tts_api
 from .api import users as users_api
 from .backup import service as backup_service
 from .catalogs import CatalogHttp, MemoryCache
@@ -35,6 +36,7 @@ from .security.crypto import SecretBox, load_master_key
 from .services import catalogs as catalog_service
 from .services.auth import load_issuer
 from .services.dlna import LibraryProvider
+from .tts import jobs as tts_jobs  # noqa: F401 - registers the audiobook job kind
 
 API_VERSION_MIN = 1
 API_VERSION_MAX = 1
@@ -200,6 +202,7 @@ def create_app(
         reading_api.router,
         opds_api.api_router,
         opds_api.router,
+        tts_api.router,
     ):
         app.include_router(router)
     return app

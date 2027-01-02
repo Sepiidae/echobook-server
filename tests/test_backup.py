@@ -34,17 +34,21 @@ from echobook_server.backup.sections import (
     with_dependencies,
 )
 from echobook_server.db import Base, make_engine, make_sessionmaker
-from echobook_server.models import Credential, ServerSetting, StorageLocation
+from echobook_server.models import Credential, ServerSetting, StorageLocation, TtsProvider
 from echobook_server.services.auth import (
     SIGNING_KEY_SETTING,
     SIGNING_PURPOSE,
     TOTP_PURPOSE,
     load_issuer,
 )
+<<<<<<< HEAD
 from echobook_server.services.catalogs import PATRON_PURPOSE
+=======
+from echobook_server.services.tts import API_KEY_PURPOSE
+>>>>>>> 1e7b01a (Audiobook generation API: TTS providers, preferences, chapter review, estimate and job)
 from echobook_server.storage.backends import SECRETS_PURPOSE
 
-from .backup_fixtures import STORAGE_SECRET, TOTP_SEED, contents, key, populate
+from .backup_fixtures import STORAGE_SECRET, TOTP_SEED, TTS_API_KEY, contents, key, populate
 
 SRC = Path(__file__).parents[1] / "src" / "echobook_server"
 
@@ -110,7 +114,11 @@ def test_every_sealed_purpose_is_known_to_the_rekey() -> None:
         used.update(seal.findall(path.read_text()))
     known = {"TOTP_PURPOSE": TOTP_PURPOSE, "SIGNING_PURPOSE": SIGNING_PURPOSE}
     known["SECRETS_PURPOSE"] = SECRETS_PURPOSE
+<<<<<<< HEAD
     known["PATRON_PURPOSE"] = PATRON_PURPOSE
+=======
+    known["API_KEY_PURPOSE"] = API_KEY_PURPOSE
+>>>>>>> 1e7b01a (Audiobook generation API: TTS providers, preferences, chapter review, estimate and job)
     assert used, "the pattern no longer finds seal() calls"
     assert used <= set(known), f"add these to SEALED_FIELDS in backup/keys.py: {used - set(known)}"
     assert set(known.values()) == keys.PURPOSES
@@ -214,7 +222,7 @@ def test_secrets_stay_sealed_and_a_wrong_key_is_refused(database_url: str, tmp_p
         result = await restore(
             engine, database_url, out, key(1), backup_dir=tmp_path, old_box=key(0)
         )
-        assert result.resealed == 3
+        assert result.resealed == 4
         async with make_sessionmaker(engine)() as session:
             totp = await session.scalar(select(Credential).where(Credential.kind == "totp"))
             assert totp is not None
@@ -222,6 +230,9 @@ def test_secrets_stay_sealed_and_a_wrong_key_is_refused(database_url: str, tmp_p
             location = await session.scalar(select(StorageLocation))
             assert location is not None and location.secrets_sealed is not None
             assert key(1).open(location.secrets_sealed, SECRETS_PURPOSE) == STORAGE_SECRET
+            provider = await session.scalar(select(TtsProvider))
+            assert provider is not None and provider.api_key_sealed is not None
+            assert key(1).open(provider.api_key_sealed, API_KEY_PURPOSE) == TTS_API_KEY
             signing = await session.get(ServerSetting, SIGNING_KEY_SETTING)
             assert signing is not None
             await load_issuer(session, key(1))  # opens with the new key
@@ -268,6 +279,8 @@ def test_an_older_backup_is_restored_then_upgraded(database_url: str, tmp_path: 
                 return data
             manifest: dict[str, Any] = json.loads(data)
             manifest["alembic_revision"] = first
+            # That revision had no other settings tables, so its backups hold none.
+            manifest["tables"] = [t for t in manifest["tables"] if t["name"] == "server_setting"]
             return json.dumps(manifest).encode()
 
         _rewrite(out, older)

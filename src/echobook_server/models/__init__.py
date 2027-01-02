@@ -19,6 +19,7 @@ from .reading import Bookmark, ReadingProgress, SyncMap
 from .repo import DEFAULT_PATH_TEMPLATE, Permission, Repo, RepoShare
 from .server import ServerSetting
 from .storage import StorageGrant, StorageKind, StorageLocation
+from .tts import TtsPreference, TtsProvider
 from .user import Credential, CredentialKind, RefreshToken, User
 
 __all__ = [
@@ -61,6 +62,8 @@ __all__ = [
     "StorageLocation",
     "SyncMap",
     "TaskStatus",
+    "TtsPreference",
+    "TtsProvider",
     "User",
     "name_key",
 ]

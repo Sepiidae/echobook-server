@@ -38,10 +38,13 @@ from echobook_server.models import (
     StorageGrant,
     StorageLocation,
     SyncMap,
+    TtsPreference,
+    TtsProvider,
     User,
 )
 from echobook_server.security.crypto import SecretBox
 from echobook_server.services.auth import TOTP_PURPOSE, load_issuer
+from echobook_server.services.tts import API_KEY_PURPOSE
 from echobook_server.storage.backends import SECRETS_PURPOSE
 
 # Server URLs for the cross-database tests. The tests make their own databases on these servers
@@ -53,6 +56,7 @@ WHEN = datetime(2027, 1, 1, 3, 4, 5, 123456, tzinfo=UTC)
 LATER = datetime(2030, 12, 31, 23, 59, 59, 999999, tzinfo=UTC)
 TOTP_SEED = b"JBSWY3DPEHPK3PXPTOTPSEEDPLAINTEXT"
 STORAGE_SECRET = b'{"secret_access_key": "PLAINTEXT-CLOUD-SECRET"}'
+TTS_API_KEY = b"PLAINTEXT-TTS-API-KEY"
 UNICODE = "Ünïcødé 📚 家族の本 — «ñ» \u200b"
 JSON_VALUE = {"nested": {"list": [1, 2.5, None, True, "ü", {"deep": "📖"}]}, "empty": {}}
 
@@ -103,6 +107,20 @@ async def populate(engine: AsyncEngine, box: SecretBox) -> None:
         session.add_all([group, OrgMember(org_id=org.id, user_id=user.id, role="admin")])
         await session.flush()
         session.add(GroupMember(group_id=group.id, user_id=user.id))
+        provider = TtsProvider(
+            name="Speech ✨",
+            base_url="http://tts.example.test/v1",
+            model="tts-1",
+            voices=["alloy", "ünï"],
+            default_voice="alloy",
+            api_key_sealed=box.seal(TTS_API_KEY, API_KEY_PURPOSE),
+            price_per_million_chars="15.50",
+        )
+        session.add(provider)
+        await session.flush()
+        session.add(
+            TtsPreference(user_id=user.id, provider_id=provider.id, voice="ünï", speed=1.25)
+        )
         location = StorageLocation(
             name="Main",
             kind="fs",
