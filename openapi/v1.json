@@ -76,6 +76,123 @@
         "title": "ApiRange",
         "type": "object"
       },
+      "AppPasswordCreate": {
+        "properties": {
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "AppPasswordCreate",
+        "type": "object"
+      },
+      "AppPasswordCreated": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "password": {
+            "title": "Password",
+            "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scopes",
+            "type": "array"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "scopes",
+          "created_at",
+          "last_used_at",
+          "password",
+          "username"
+        ],
+        "title": "AppPasswordCreated",
+        "type": "object"
+      },
+      "AppPasswordOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scopes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "scopes",
+          "created_at",
+          "last_used_at"
+        ],
+        "title": "AppPasswordOut",
+        "type": "object"
+      },
       "Approval": {
         "properties": {
           "book_id": {
@@ -4047,6 +4164,42 @@
           "password"
         ],
         "title": "NewUserByAdmin",
+        "type": "object"
+      },
+      "OpdsSettings": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "feed_path": {
+            "default": "/opds",
+            "title": "Feed Path",
+            "type": "string"
+          },
+          "feed_v2_path": {
+            "default": "/opds/v2",
+            "title": "Feed V2 Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "OpdsSettings",
+        "type": "object"
+      },
+      "OpdsSettingsUpdate": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "OpdsSettingsUpdate",
         "type": "object"
       },
       "OrgOut": {
@@ -8424,6 +8577,127 @@
         ]
       }
     },
+    "/api/v1/me/app-passwords": {
+      "get": {
+        "description": "App passwords for reading apps (OPDS), newest first. Their values are never shown again.",
+        "operationId": "list_app_passwords_api_v1_me_app_passwords_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AppPasswordOut"
+                  },
+                  "title": "Response List App Passwords Api V1 Me App Passwords Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List App Passwords",
+        "tags": [
+          "opds",
+          "me"
+        ]
+      },
+      "post": {
+        "description": "A new app password for a reading app. The answer holds the password, this one time. It\nopens only the read-only OPDS catalog; changing the account password revokes them all.",
+        "operationId": "create_app_password_api_v1_me_app_passwords_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppPasswordCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppPasswordCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create App Password",
+        "tags": [
+          "opds",
+          "me"
+        ]
+      }
+    },
+    "/api/v1/me/app-passwords/{app_password_id}": {
+      "delete": {
+        "description": "Revoke an app password: the app is signed out at its next request.",
+        "operationId": "revoke_app_password_api_v1_me_app_passwords__app_password_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app_password_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "App Password Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke App Password",
+        "tags": [
+          "opds",
+          "me"
+        ]
+      }
+    },
     "/api/v1/me/bookmarks": {
       "get": {
         "description": "Changes to the user's bookmarks in every book they can read, deletions included.",
@@ -8936,6 +9210,78 @@
         "summary": "Meta",
         "tags": [
           "meta"
+        ]
+      }
+    },
+    "/api/v1/opds/settings": {
+      "get": {
+        "description": "Whether the OPDS catalog is on, and where. Any signed-in user may ask.",
+        "operationId": "get_settings_api_v1_opds_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpdsSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Settings",
+        "tags": [
+          "opds"
+        ]
+      },
+      "put": {
+        "description": "Turn the OPDS catalog on or off for the whole server (administrators).",
+        "operationId": "put_settings_api_v1_opds_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpdsSettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpdsSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Put Settings",
+        "tags": [
+          "opds"
         ]
       }
     },

@@ -35,7 +35,7 @@ from echobook_server.models import (
 )
 from echobook_server.security.crypto import SecretBox
 from echobook_server.security.tokens import TokenIssuer
-from echobook_server.services import auth, ingest, jobs, reading, repos
+from echobook_server.services import auth, ingest, jobs, opds, reading, repos
 from echobook_server.services.auth import Conflict
 
 PASSWORD = "correct horse battery"
@@ -98,6 +98,77 @@ def test_concurrent_wrong_passwords_all_count(database_url: str) -> None:
     outcomes = asyncio.run(run())
     assert outcomes.count("failed") == auth.MAX_FAILURES
     assert outcomes[-1] == "locked"  # even the right password waits out the lock
+
+
+def test_concurrent_app_password_guesses_all_count(database_url: str) -> None:
+    """OPDS apps send Basic on every request: guesses share the sign-in lockout, and neither the
+    account password nor a wrong app password gets in."""
+
+    async def run() -> list[str]:
+        async with world(database_url) as (maker, _):
+            user_id = await _user(maker, "alice")
+            async with maker() as session:
+                user = await session.get(User, user_id)
+                assert user is not None
+                _, raw = await opds.create_app_password(session, user, "KOReader")
+                await session.commit()
+
+            async def attempt(secret: str) -> str:
+                async with maker() as session:
+                    try:
+                        await opds.authenticate(session, "alice", secret, opds.SCOPE)
+                        return "ok"
+                    except auth.LockedOut:
+                        return "locked"
+                    except auth.LoginFailed:
+                        return "failed"
+                    finally:
+                        await session.commit()
+
+            outcomes = await asyncio.gather(
+                *(attempt(PASSWORD) for _ in range(3 * auth.MAX_FAILURES))
+            )
+            return [*outcomes, await attempt(raw)]
+
+    outcomes = asyncio.run(run())
+    assert outcomes.count("failed") == auth.MAX_FAILURES
+    assert "ok" not in outcomes[:-1]
+    assert outcomes[-1] == "locked"  # even the right app password waits out the lock
+
+
+def test_the_app_password_limit_holds_under_concurrency(database_url: str) -> None:
+    async def run() -> tuple[list[str], int]:
+        async with world(database_url) as (maker, _):
+            user_id = await _user(maker, "alice")
+            async with maker() as session:
+                user = await session.get(User, user_id)
+                assert user is not None
+                for n in range(opds.MAX_APP_PASSWORDS - 2):
+                    await opds.create_app_password(session, user, f"app {n}")
+                await session.commit()
+
+            async def create() -> str:
+                async with maker() as session:
+                    me = await session.get(User, user_id)
+                    assert me is not None
+                    try:
+                        await opds.create_app_password(session, me, "racer")
+                        await session.commit()
+                        return "made"
+                    except Conflict:
+                        await session.rollback()
+                        return "full"
+
+            outcomes = await _all(8, create)
+            async with maker() as session:
+                user = await session.get(User, user_id)
+                assert user is not None
+                total = len(await opds.list_app_passwords(session, user))
+            return outcomes, total
+
+    outcomes, total = asyncio.run(run())
+    assert outcomes.count("made") == 2
+    assert total == opds.MAX_APP_PASSWORDS
 
 
 def test_a_refresh_token_works_once_under_concurrency(database_url: str) -> None:

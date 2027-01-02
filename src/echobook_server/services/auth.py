@@ -7,7 +7,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import ColumnElement, func, select, update
+from sqlalchemy import ColumnElement, delete, func, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -457,10 +457,17 @@ async def revoke_session(session: AsyncSession, user_id: uuid.UUID, family_id: u
 
 
 async def revoke_all_sessions(session: AsyncSession, user_id: uuid.UUID) -> None:
+    """Sign the user out everywhere: every session, and every app password (reading apps), so
+    deactivating a user or changing their password leaves nothing to revive later."""
     await session.execute(
         update(RefreshToken)
         .where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
         .values(revoked_at=utcnow())
+    )
+    await session.execute(
+        delete(Credential)
+        .where(Credential.user_id == user_id, Credential.kind == CredentialKind.APP_PASSWORD)
+        .execution_options(synchronize_session="fetch")
     )
 
 
