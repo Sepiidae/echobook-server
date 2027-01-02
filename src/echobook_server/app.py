@@ -14,6 +14,7 @@ from . import __version__, dlna, migrate
 from .api import auth as auth_api
 from .api import backups as backups_api
 from .api import catalogs as catalogs_api
+from .api import imports as imports_api
 from .api import ingest as ingest_api
 from .api import jobs as jobs_api
 from .api import library as library_api
@@ -29,6 +30,7 @@ from .backup import service as backup_service
 from .catalogs import CatalogHttp, MemoryCache
 from .config import Settings
 from .db import make_engine, make_sessionmaker
+from .imports import sync as _import_jobs  # noqa: F401 - registers the import job kind
 from .ingest import catalog as catalog_jobs  # registers the catalog job kinds
 from .ingest import jobs as ingest_jobs  # registers the ingest job kinds
 from .jobs import Registry, Worker, default_registry
@@ -202,6 +204,7 @@ def create_app(
         backups_api.router,
         ingest_api.router,
         catalogs_api.router,
+        imports_api.router,
         library_api.router,
         reading_api.router,
         opds_api.api_router,

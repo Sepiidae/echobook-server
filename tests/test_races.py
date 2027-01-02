@@ -773,3 +773,48 @@ def test_hiding_and_saving_at_once_leave_a_consistent_row(
 
     for hidden_at, updated_at in asyncio.run(run()):
         assert hidden_at is None or hidden_at == updated_at
+
+
+def test_racing_import_starts_queue_one_job(database_url: str, tmp_path: Path) -> None:
+    """Two requests start an import from one connection at once: one job is queued, the other
+    request is told one is running."""
+    from echobook_server.models import ImportConnection
+    from echobook_server.services import imports
+
+    async def run() -> tuple[list[str], int]:
+        async with world(database_url) as (maker, _):
+            uid, repo_id = await _ingest_world(maker, tmp_path / "shelf")
+            async with maker() as session:
+                row = ImportConnection(
+                    name="ABS",
+                    kind="audiobookshelf",
+                    owner_user_id=uid,
+                    repo_id=repo_id,
+                    config={"url": "https://abs.example"},
+                    user_map={},
+                )
+                session.add(row)
+                await session.commit()
+
+            async def start() -> str:
+                async with maker() as session:
+                    user = await session.get(User, uid)
+                    assert user is not None
+                    try:
+                        await imports.start(session, user, row.id)
+                        return "started"
+                    except Conflict:
+                        return "conflict"
+                    finally:
+                        await session.commit()
+
+            outcomes = await _all(6, start)
+            async with maker() as session:
+                queued = len(
+                    (await session.scalars(select(Job.id).where(Job.kind == imports.SYNC))).all()
+                )
+            return outcomes, queued
+
+    outcomes, queued = asyncio.run(run())
+    assert outcomes.count("started") == 1 and outcomes.count("conflict") == 5
+    assert queued == 1

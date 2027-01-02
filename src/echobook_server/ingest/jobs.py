@@ -12,6 +12,7 @@ import os
 import time
 import uuid
 import zipfile
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
@@ -72,6 +73,15 @@ UNEXPECTED = "something went wrong while handling this book"
 COVER_NAMES = ("cover", "folder", "front")
 ORPHAN_AGE_SECONDS = 3600
 MAX_COVER_BYTES = 32 * 1024 * 1024
+
+
+# Sources of ingest items that know a book better than its files do (an import brings the
+# other server's metadata) refine the proposal here: they return it changed, and whether to
+# approve it without review (None: the repo's own rule).
+Refiner = Callable[
+    [AsyncSession, IngestItem, BookMetadata], Awaitable[tuple[BookMetadata, bool | None]]
+]
+REFINERS: dict[str, Refiner] = {}
 
 
 @dataclass(frozen=True)
@@ -441,10 +451,16 @@ async def _identify(
     cover_file, cover_info = await _stage_cover(env, item, files, books, extracted)
     stem = os.path.splitext(item.name)[0] if single else item.name
     meta = from_extracted(primary, stem)
+    auto_hint: bool | None = None
     async with env.maker() as session:
+        refine = REFINERS.get(item.source)
+        if refine is not None:
+            meta, auto_hint = await refine(session, item, meta)
         duplicates = await _duplicates(
             session, item.repo_id, [f.sha256 for f in books if f.sha256], meta
         )
+        if item.book_id is not None:  # files on their way to a book don't duplicate it
+            duplicates = [d for d in duplicates if d["book_id"] != str(item.book_id)]
         repo = await session.get(Repo, item.repo_id)
         assert repo is not None
         fresh = await session.get(IngestItem, item.id)
@@ -468,9 +484,12 @@ async def _identify(
         confidence = max(confidence, catalog_service.HINTED_CONFIDENCE)
         detected["catalog"] = hints
     detected = scrub(detected)  # no control characters into the database
-    auto = bool(
-        repo.auto_approve and not duplicates and confidence >= Confidence.EMBEDDED and may_write
-    )
+    if auto_hint is None:
+        auto = bool(
+            repo.auto_approve and not duplicates and confidence >= Confidence.EMBEDDED and may_write
+        )
+    else:
+        auto = auto_hint and not duplicates and may_write
     async with ctx.owned() as session:
         moved = await session.execute(
             update(IngestItem)

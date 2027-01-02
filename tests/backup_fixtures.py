@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from echobook_server.backup.dbcopy import TableCheck, digests
 from echobook_server.db import make_sessionmaker
+from echobook_server.imports.connections import IMPORT_SECRETS_PURPOSE
 from echobook_server.models import (
     Author,
     Book,
@@ -24,6 +25,9 @@ from echobook_server.models import (
     Credential,
     Group,
     GroupMember,
+    ImportConnection,
+    ImportProgress,
+    ImportRecord,
     IngestFile,
     IngestItem,
     Job,
@@ -57,6 +61,7 @@ LATER = datetime(2030, 12, 31, 23, 59, 59, 999999, tzinfo=UTC)
 TOTP_SEED = b"JBSWY3DPEHPK3PXPTOTPSEEDPLAINTEXT"
 STORAGE_SECRET = b'{"secret_access_key": "PLAINTEXT-CLOUD-SECRET"}'
 TTS_API_KEY = b"PLAINTEXT-TTS-API-KEY"
+IMPORT_SECRET = b'{"token": "PLAINTEXT-IMPORT-TOKEN"}'
 UNICODE = "Ünïcødé 📚 家族の本 — «ñ» \u200b"
 JSON_VALUE = {"nested": {"list": [1, 2.5, None, True, "ü", {"deep": "📖"}]}, "empty": {}}
 
@@ -260,6 +265,43 @@ async def populate(engine: AsyncEngine, box: SecretBox) -> None:
         await session.flush()
         session.add(
             IngestFile(item_id=item.id, position=0, path="CD1/Bücher.m4b", size=2**33, role="book")
+        )
+        connection = ImportConnection(
+            name="ABS 🎧",
+            kind="audiobookshelf",
+            owner_user_id=admin.id,
+            repo_id=repo.id,
+            config={"url": "https://abs.example", **JSON_VALUE},
+            secrets_sealed=box.seal(IMPORT_SECRET, IMPORT_SECRETS_PURPOSE),
+            user_map={"abs-user": str(user.id)},
+            sync_cursor=WHEN,
+            last_job_id=job.id,
+        )
+        session.add(connection)
+        await session.flush()
+        record = ImportRecord(
+            connection_id=connection.id,
+            source_id="li-1",
+            title=UNICODE,
+            status="imported",
+            book_id=book.id,
+            item_id=item.id,
+            assets=["audio:ino-1"],
+            fingerprint="cd" * 32,
+            metadata_hint={"title": UNICODE},
+            source_updated_at=WHEN,
+        )
+        session.add(record)
+        await session.flush()
+        session.add(
+            ImportProgress(
+                record_id=record.id,
+                user_id=user.id,
+                fraction=0.5,
+                seconds=1234.5,
+                locator="epubcfi(/6/4!/4/2)",
+                source_updated_at=LATER,
+            )
         )
         await session.commit()
 

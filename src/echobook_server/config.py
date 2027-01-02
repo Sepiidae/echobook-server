@@ -83,6 +83,10 @@ class Settings(BaseSettings):
     # How often Project Gutenberg's offline catalog is downloaded again (0: only when an admin
     # asks). It is kept in <data_dir>/catalogs; with several replicas, share the data directory.
     catalog_index_refresh_hours: float = Field(default=24, ge=0)
+    # Imports (ARCHITECTURE.md §2.11). Folders on this server that administrators may import a
+    # library folder from (a Calibre library), as JSON: ECHOBOOK_IMPORT_ROOTS='["/srv/calibre"]'.
+    # Empty: no folder imports, only imports over the network.
+    import_roots: list[Path] = Field(default_factory=list)
 
     def resolved_staging_dir(self) -> Path:
         return self.staging_dir or self.data_dir / "staging"
