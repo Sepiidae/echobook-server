@@ -16,9 +16,9 @@ from ..library import entries
 from ..metadata.model import Format
 from ..models import BookFile, Bookmark, Permission, ReadingProgress, SyncMap
 from ..readalong import jobs as readalong_jobs
-from ..services import library, reading
+from ..services import auth, library, reading
 from ..services.orgs import NotFound
-from .deps import Box, CurrentUser, Session
+from .deps import AccessClaims, Box, CurrentUser, Session
 from .errors import service_errors
 from .files import disposition, not_modified, serve
 from .schemas import (
@@ -118,14 +118,14 @@ async def get_progress(book_id: uuid.UUID, user: CurrentUser, session: Session) 
 async def put_progress(
     book_id: uuid.UUID,
     body: ProgressIn,
-    request: Request,
+    claims: AccessClaims,
     user: CurrentUser,
     session: Session,
 ) -> Any:
     """Save the user's place. Send the `updated_at` you last got as `base_updated_at` (null the
     first time). If another device saved since, nothing changes and the answer is 409 with the
     saved progress in `current`: reconcile and send again with its `updated_at`."""
-    device = await reading.device_name(session, getattr(request.state, "session_family", None))
+    device = await reading.device_name(session, claims.extra.get(auth.SESSION_CLAIM))
     data = reading.ProgressIn(
         file_id=body.file_id,
         locator=_locator(body.locator),
