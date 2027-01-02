@@ -41,11 +41,8 @@ from echobook_server.services.auth import (
     TOTP_PURPOSE,
     load_issuer,
 )
-<<<<<<< HEAD
 from echobook_server.services.catalogs import PATRON_PURPOSE
-=======
 from echobook_server.services.tts import API_KEY_PURPOSE
->>>>>>> 1e7b01a (Audiobook generation API: TTS providers, preferences, chapter review, estimate and job)
 from echobook_server.storage.backends import SECRETS_PURPOSE
 
 from .backup_fixtures import STORAGE_SECRET, TOTP_SEED, TTS_API_KEY, contents, key, populate
@@ -114,11 +111,8 @@ def test_every_sealed_purpose_is_known_to_the_rekey() -> None:
         used.update(seal.findall(path.read_text()))
     known = {"TOTP_PURPOSE": TOTP_PURPOSE, "SIGNING_PURPOSE": SIGNING_PURPOSE}
     known["SECRETS_PURPOSE"] = SECRETS_PURPOSE
-<<<<<<< HEAD
     known["PATRON_PURPOSE"] = PATRON_PURPOSE
-=======
     known["API_KEY_PURPOSE"] = API_KEY_PURPOSE
->>>>>>> 1e7b01a (Audiobook generation API: TTS providers, preferences, chapter review, estimate and job)
     assert used, "the pattern no longer finds seal() calls"
     assert used <= set(known), f"add these to SEALED_FIELDS in backup/keys.py: {used - set(known)}"
     assert set(known.values()) == keys.PURPOSES

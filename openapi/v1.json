@@ -1,6 +1,63 @@
 {
   "components": {
     "schemas": {
+      "AddOut": {
+        "properties": {
+          "format": {
+            "$ref": "#/components/schemas/FormatOut"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "job_id": {
+            "format": "uuid",
+            "title": "Job Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "job_id",
+          "format"
+        ],
+        "title": "AddOut",
+        "type": "object"
+      },
+      "AddToLibrary": {
+        "properties": {
+          "entry_id": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Entry Id",
+            "type": "string"
+          },
+          "repo_id": {
+            "format": "uuid",
+            "title": "Repo Id",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "entry_id",
+          "repo_id"
+        ],
+        "title": "AddToLibrary",
+        "type": "object"
+      },
       "ApiRange": {
         "properties": {
           "max": {
@@ -1335,6 +1392,135 @@
         "title": "BulkRejection",
         "type": "object"
       },
+      "CatalogOut": {
+        "properties": {
+          "browsable": {
+            "title": "Browsable",
+            "type": "boolean"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "full_catalog": {
+            "title": "Full Catalog",
+            "type": "boolean"
+          },
+          "homepage": {
+            "title": "Homepage",
+            "type": "string"
+          },
+          "kinds": {
+            "items": {
+              "enum": [
+                "ebook",
+                "audiobook"
+              ],
+              "type": "string"
+            },
+            "title": "Kinds",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "slug": {
+            "enum": [
+              "gutenberg",
+              "standard-ebooks",
+              "librivox"
+            ],
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "homepage",
+          "enabled",
+          "kinds",
+          "browsable",
+          "full_catalog",
+          "note"
+        ],
+        "title": "CatalogOut",
+        "type": "object"
+      },
+      "CatalogSettingsIn": {
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "boolean"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "standard_ebooks_patron_email": {
+            "anyOf": [
+              {
+                "maxLength": 320,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Standard Ebooks Patron Email"
+          }
+        },
+        "title": "CatalogSettingsIn",
+        "type": "object"
+      },
+      "CatalogSettingsOut": {
+        "properties": {
+          "enabled": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "title": "Enabled",
+            "type": "object"
+          },
+          "gutenberg_index": {
+            "$ref": "#/components/schemas/IndexStatusOut"
+          },
+          "gutenberg_refresh_hours": {
+            "title": "Gutenberg Refresh Hours",
+            "type": "number"
+          },
+          "standard_ebooks_patron": {
+            "title": "Standard Ebooks Patron",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "standard_ebooks_patron",
+          "gutenberg_index",
+          "gutenberg_refresh_hours"
+        ],
+        "title": "CatalogSettingsOut",
+        "type": "object"
+      },
       "ChapterChoice": {
         "properties": {
           "include": {
@@ -1613,6 +1799,193 @@
         "title": "DuplicateOut",
         "type": "object"
       },
+      "EntryOut": {
+        "properties": {
+          "authors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Authors",
+            "type": "array"
+          },
+          "catalog": {
+            "enum": [
+              "gutenberg",
+              "standard-ebooks",
+              "librivox"
+            ],
+            "title": "Catalog",
+            "type": "string"
+          },
+          "cover": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds"
+          },
+          "formats": {
+            "items": {
+              "$ref": "#/components/schemas/FormatOut"
+            },
+            "title": "Formats",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "ebook",
+              "audiobook"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "narrators": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Narrators",
+            "type": "array"
+          },
+          "related_urls": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Related Urls",
+            "type": "array"
+          },
+          "rights": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rights"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "subjects": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Subjects",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "catalog",
+          "id",
+          "title",
+          "kind",
+          "authors",
+          "narrators",
+          "language",
+          "subjects",
+          "description",
+          "cover",
+          "source_url",
+          "rights",
+          "duration_seconds",
+          "related_urls",
+          "formats"
+        ],
+        "title": "EntryOut",
+        "type": "object"
+      },
+      "EntryPage": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/EntryOut"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "has_more": {
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          }
+        },
+        "required": [
+          "entries",
+          "page",
+          "has_more",
+          "total"
+        ],
+        "title": "EntryPage",
+        "type": "object"
+      },
       "EstimateOut": {
         "properties": {
           "chapters": {
@@ -1700,6 +2073,53 @@
           "fits"
         ],
         "title": "EstimateOut",
+        "type": "object"
+      },
+      "FormatOut": {
+        "properties": {
+          "extension": {
+            "title": "Extension",
+            "type": "string"
+          },
+          "media_type": {
+            "title": "Media Type",
+            "type": "string"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "media_type",
+          "size",
+          "title",
+          "extension"
+        ],
+        "title": "FormatOut",
         "type": "object"
       },
       "GenerationIn": {
@@ -1973,6 +2393,51 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "IndexStatusOut": {
+        "properties": {
+          "books": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Books"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "refreshed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refreshed At"
+          }
+        },
+        "required": [
+          "refreshed_at",
+          "books",
+          "error"
+        ],
+        "title": "IndexStatusOut",
         "type": "object"
       },
       "IngestFileOut": {
@@ -5502,6 +5967,408 @@
         "summary": "Download",
         "tags": [
           "library"
+        ]
+      }
+    },
+    "/api/v1/catalogs": {
+      "get": {
+        "description": "The catalogs that are turned on (administrators also see those turned off).",
+        "operationId": "list_catalogs_api_v1_catalogs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CatalogOut"
+                  },
+                  "title": "Response List Catalogs Api V1 Catalogs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Catalogs",
+        "tags": [
+          "catalogs"
+        ]
+      }
+    },
+    "/api/v1/catalogs/gutenberg/refresh": {
+      "post": {
+        "description": "Download Project Gutenberg's offline catalog again now. 409 if a refresh is already\nqueued or running.",
+        "operationId": "refresh_gutenberg_api_v1_catalogs_gutenberg_refresh_post",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Refresh Gutenberg",
+        "tags": [
+          "catalogs"
+        ]
+      }
+    },
+    "/api/v1/catalogs/settings": {
+      "get": {
+        "description": "Administrators only.",
+        "operationId": "get_settings_api_v1_catalogs_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogSettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Settings",
+        "tags": [
+          "catalogs"
+        ]
+      },
+      "put": {
+        "description": "Turn catalogs on or off (`{\"enabled\": {\"librivox\": false}}`) and set or remove\n(`null`) the Standard Ebooks Patrons Circle address. Fields left out stay as they are.",
+        "operationId": "put_settings_api_v1_catalogs_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogSettingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Put Settings",
+        "tags": [
+          "catalogs"
+        ]
+      }
+    },
+    "/api/v1/catalogs/{slug}/add": {
+      "post": {
+        "description": "Download a book into a repo you may write to; it then waits for review like an upload\n(or is approved at once if the repo approves automatically). 413 if its size is known and\ndoesn't fit in the space left.",
+        "operationId": "add_api_v1_catalogs__slug__add_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "enum": [
+                "gutenberg",
+                "standard-ebooks",
+                "librivox"
+              ],
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddToLibrary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Add",
+        "tags": [
+          "catalogs"
+        ]
+      }
+    },
+    "/api/v1/catalogs/{slug}/cover": {
+      "get": {
+        "description": "A cover from an entry's `cover` link, fetched through the server. Only links the server\nhanded out work, and only raster images come back.",
+        "operationId": "cover_api_v1_catalogs__slug__cover_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "enum": [
+                "gutenberg",
+                "standard-ebooks",
+                "librivox"
+              ],
+              "title": "Slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "src",
+            "required": true,
+            "schema": {
+              "maxLength": 2000,
+              "title": "Src",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sig",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Sig",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {},
+              "image/png": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cover",
+        "tags": [
+          "catalogs"
+        ]
+      }
+    },
+    "/api/v1/catalogs/{slug}/entries/{entry_id}": {
+      "get": {
+        "description": "One book with every format it can be downloaded in, best first.",
+        "operationId": "entry_api_v1_catalogs__slug__entries__entry_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "enum": [
+                "gutenberg",
+                "standard-ebooks",
+                "librivox"
+              ],
+              "title": "Slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "maxLength": 300,
+              "title": "Entry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Entry",
+        "tags": [
+          "catalogs"
+        ]
+      }
+    },
+    "/api/v1/catalogs/{slug}/search": {
+      "get": {
+        "description": "Books matching `q` (title, author, subject words), a page at a time; without `q`, the\nnewest books of a `browsable` catalog. Search results may have no `formats` yet: the\ndetails have them. 503 with Retry-After while Gutenberg's offline catalog is first\ndownloaded.",
+        "operationId": "search_api_v1_catalogs__slug__search_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "enum": [
+                "gutenberg",
+                "standard-ebooks",
+                "librivox"
+              ],
+              "title": "Slug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 200,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntryPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Search",
+        "tags": [
+          "catalogs"
         ]
       }
     },
