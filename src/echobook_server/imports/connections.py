@@ -1,11 +1,22 @@
 """The kinds of import connection users can save, what each needs, and how to open one.
 
-Outbound requests (ARCHITECTURE.md §2.11, and the same policy as the catalogs): the URL must be
-http(s), without credentials, query or fragment. Every request, including links the source hands
-back and redirects, stays on that URL's host (`SourceHttp`). Private and LAN addresses are
-allowed on purpose: the servers people import from (Audiobookshelf, Calibre, Kavita...) usually
-run beside EchoBook on the same network. Responses are only parsed as the source's API and size
-capped, and errors name the host and status, never a response body.
+Outbound requests (ARCHITECTURE.md §2.11):
+
+- The URL must be http(s), without credentials, query or fragment.
+- Every request, including links the source hands back and every redirect, stays on exactly the
+  configured host: no other host and no subdomain (`SourceHttp`, `exact_hosts`). None of the
+  supported servers needs another host: they serve files and covers from their own.
+- Connections are checked when they are made (`echobook_server.netguard`), after resolving the
+  name, and go to the checked address (so DNS rebinding can't swap it): never loopback,
+  link-local (cloud metadata), "this network", multicast or broadcast. Private and LAN addresses
+  are allowed by default, on purpose: the servers people import from usually run beside
+  EchoBook. Administrators can refuse them with ECHOBOOK_IMPORT_ALLOW_PRIVATE=false.
+- Each API request must finish within a few minutes and each file download within hours, as a
+  whole, so a server that drips bytes can't hold a worker; downloads stop for a cancel between
+  chunks. Responses are size capped and only parsed as the source's API, and errors name the
+  host and status, never a response body.
+- Credentials go only to the server they were given for: changing the URL drops every saved
+  credential not given again with it.
 
 Folders (a Calibre library) are read only by administrators' connections, and only inside the
 folders listed in ECHOBOOK_IMPORT_ROOTS, checked when the connection is saved and again each time
@@ -197,8 +208,11 @@ def clean_config(
         if not isinstance(libraries, list) or not all(isinstance(x, str) for x in libraries):
             raise SettingsError("library_ids must be a list of the source's library ids")
         out["library_ids"] = list(dict.fromkeys(x for x in libraries if x))[:100]
-    for flag, default in (("auto_approve", True), ("import_progress", True)):
-        out[flag] = bool(config.get(flag, default))
+    # None: the repo's own approval rule. False: review every imported book. True is the same
+    # as None: a connection can make approval stricter than the repo's rule, never looser.
+    auto = config.get("auto_approve")
+    out["auto_approve"] = None if auto is None else bool(auto)
+    out["import_progress"] = bool(config.get("import_progress", True))
     unknown = set(config) - {
         "url",
         "path",

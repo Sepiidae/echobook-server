@@ -61,19 +61,25 @@ async def download(
     media_type_hint: str | None = None,
     headers: Mapping[str, str] | None = None,
     private_headers: Iterable[str] = (),
+    exact_hosts: bool = False,
+    deadline: float | None = None,
 ) -> Download:
     """Stream `url` into `write`, stopping with ResponseTooLarge past `max_bytes`.
 
     Part of the file may already have been written when an error is raised; the caller discards
     it. `media_type_hint` (from the catalog entry) chooses the extension when the server sends a
     generic type such as `application/octet-stream`. `headers` (credentials, say) are added to the
-    request; see `CatalogHttp.stream` for `private_headers`.
+    request; see `CatalogHttp.stream` for `private_headers` and `exact_hosts`. The whole
+    download must finish within `deadline` seconds (default `http.download_deadline`); the
+    writer is where callers check for cancellation between chunks.
     """
     async with http.stream(
         url,
         allowed_hosts=allowed_hosts,
         headers={**(headers or {}), "Accept-Encoding": "identity"},
         private_headers=private_headers,
+        exact_hosts=exact_hosts,
+        deadline=http.download_deadline if deadline is None else deadline,
     ) as response:
         if response.status_code in (404, 410):
             raise NotFound(f"{response.url.host} answered {response.status_code}")

@@ -96,6 +96,12 @@ class World:
             )
             assert repo.status_code == 201, repo.text
             self.repos[who] = repo.json()["id"]
+            # Imported books whose files say who wrote them go straight in.
+            client.patch(
+                f"/api/v1/repos/{self.repos[who]}",
+                headers=self.h(who),
+                json={"auto_approve": True},
+            )
 
     def h(self, who: str) -> dict[str, str]:
         return bearer(self.tokens[who])
@@ -126,6 +132,15 @@ class World:
                 return dict(body)
             time.sleep(0.05)
         raise AssertionError(f"job stuck at {body['status']}")
+
+    def wait_item(self, item: str, *statuses: str, who: str = "ann") -> dict[str, Any]:
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            body = self.client.get(f"/api/v1/ingest/{item}", headers=self.h(who)).json()
+            if body["status"] in statuses:
+                return dict(body)
+            time.sleep(0.05)
+        raise AssertionError(f"item stuck at {body['status']}: {body.get('error')}")
 
     def records(self, connection: str, who: str = "ann") -> list[dict[str, Any]]:
         response = self.client.get(f"/api/v1/imports/{connection}/records", headers=self.h(who))
@@ -243,7 +258,7 @@ def test_credentials_are_sealed_and_never_returned(world: World) -> None:
         "path": None,
         "username": None,
         "library_ids": None,
-        "auto_approve": True,
+        "auto_approve": None,
         "import_progress": True,
     }
     listed = world.client.get("/api/v1/imports", headers=world.h("ann"))
@@ -550,6 +565,15 @@ def test_calibre_library_import_and_resync_adds_new_formats(world: World, roots:
     conn.close()
     (folder / "Left Hand.pdf").write_bytes(b.pdf())
     assert world.sync(connection, "admin")["status"] == "done"
+    # A PDF's own metadata is weak, so the repo's rule asks for a review: the import never
+    # approves what the repo wouldn't.
+    (record,) = world.records(connection, "admin")
+    item = world.wait_item(record["item_id"], "needs_review", who="admin")
+    assert item["book_id"] == record["book_id"]
+    approved = world.client.post(
+        f"/api/v1/ingest/{record['item_id']}/approve", headers=world.h("admin"), json={}
+    )
+    assert approved.status_code == 200, approved.text
     (record,) = world.settle(connection, "admin")
     book = world.client.get(f"/api/v1/books/{record['book_id']}", headers=world.h("admin")).json()
     assert sorted(f["format"] for f in book["files"]) == ["epub", "pdf"]
@@ -609,3 +633,337 @@ def test_storyteller_import_brings_read_along_audio_tracks_and_progress(world: W
     assert len(progress) == 2
     assert {str(p.user_id) for p in progress} == {world.ids["ann"]}
     assert any(p.finished for p in progress)
+
+
+# -- security review fixes ---------------------------------------------------------------------
+
+
+def _sealed(world: World) -> dict[str, str]:
+    from echobook_server.imports.connections import unseal
+    from echobook_server.security.crypto import SecretBox, load_master_key
+
+    (row,) = db_rows(world.settings, ImportConnection)
+    box = SecretBox(load_master_key(None, world.settings.data_dir))
+    return unseal(box, row.secrets_sealed)
+
+
+def test_a_new_url_never_gets_the_old_credentials(world: World) -> None:
+    connection = world.create().json()["id"]
+
+    def patch(body: dict[str, Any]) -> Any:
+        return world.client.patch(
+            f"/api/v1/imports/{connection}", headers=world.h("ann"), json=body
+        )
+
+    # An empty credentials object is not "the credentials again".
+    moved = patch({"config": {"url": "https://other.example"}, "credentials": {}})
+    assert moved.status_code == 422 and "credentials again" in moved.text
+    assert _sealed(world) == {"token": TOKEN}
+    # Same URL: nothing to re-enter.
+    assert patch({"name": "Renamed", "credentials": {}}).status_code == 200
+    assert _sealed(world) == {"token": TOKEN}
+
+
+def test_a_partial_resupply_drops_the_other_credentials(world: World) -> None:
+    made = world.create(
+        kind="booklore",
+        config={"url": "https://booklore.example", "username": "reader"},
+        credentials={"token": "booklore-token", "password": "booklore-password"},
+    )
+    assert made.status_code == 201, made.text
+    moved = world.client.patch(
+        f"/api/v1/imports/{made.json()['id']}",
+        headers=world.h("ann"),
+        json={"config": {"url": "https://elsewhere.example"}, "credentials": {"password": "new"}},
+    )
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["credentials"] == ["password"]
+    assert _sealed(world) == {"password": "new"}
+
+
+def test_moving_a_connection_forgets_its_records_and_needs_both_repos(world: World) -> None:
+    # bob manages ann's repo through a share, and has his own repo.
+    world.client.post(
+        f"/api/v1/storage/{world.location}/grants",
+        headers=world.h("admin"),
+        json={"user_id": world.ids["bob"]},
+    )
+    bobs = world.client.post(
+        "/api/v1/repos",
+        headers=world.h("bob"),
+        json={"name": "bob books", "location_id": world.location},
+    ).json()["id"]
+    world.client.patch(f"/api/v1/repos/{bobs}", headers=world.h("bob"), json={"auto_approve": True})
+    share = world.client.post(
+        f"/api/v1/repos/{world.repos['ann']}/shares",
+        headers=world.h("ann"),
+        json={"username": "bob", "permission": "manage"},
+    ).json()["id"]
+    connection = world.create("bob", repo_id=world.repos["ann"]).json()["id"]
+    with respx.mock(assert_all_called=False) as router:
+        mock_abs(router)
+        assert world.sync(connection, "bob")["status"] == "done"
+        (record,) = world.settle(connection, "bob")
+    old_book = record["book_id"]
+    assert old_book is not None
+
+    # Removed from ann's repo, bob can't point the connection elsewhere to reach its books.
+    world.client.delete(
+        f"/api/v1/repos/{world.repos['ann']}/shares/{share}", headers=world.h("ann")
+    )
+    refused = world.client.patch(
+        f"/api/v1/imports/{connection}", headers=world.h("bob"), json={"repo_id": bobs}
+    )
+    assert refused.status_code in (403, 404), refused.text
+
+    # With both, the move forgets the records: a re-sync only ever adds to the new repo.
+    world.client.post(
+        f"/api/v1/repos/{world.repos['ann']}/shares",
+        headers=world.h("ann"),
+        json={"username": "bob", "permission": "manage"},
+    )
+    moved = world.client.patch(
+        f"/api/v1/imports/{connection}", headers=world.h("bob"), json={"repo_id": bobs}
+    )
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["cursor"] is None and world.records(connection, "bob") == []
+    before = world.client.get(f"/api/v1/books/{old_book}", headers=world.h("ann")).json()
+    with respx.mock(assert_all_called=False) as router:
+        mock_abs(router)
+        assert world.sync(connection, "bob")["status"] == "done"
+        (record,) = world.settle(connection, "bob")
+    assert record["book_id"] != old_book
+    after = world.client.get(f"/api/v1/books/{old_book}", headers=world.h("ann")).json()
+    assert len(after["files"]) == len(before["files"])
+
+
+def test_files_never_join_a_book_of_another_repo(world: World) -> None:
+    """Defence in depth in organise: an item whose book_id names another repo's book fails."""
+    import uuid as uuid_
+
+    from sqlalchemy import update
+
+    from echobook_server.models import IngestItem
+
+    connection = world.create("admin", repo_id=world.repos["admin"]).json()["id"]
+    with respx.mock(assert_all_called=False) as router:
+        mock_abs(router)
+        assert world.sync(connection, "admin")["status"] == "done"
+        (record,) = world.settle(connection, "admin")
+    admins_book = uuid_.UUID(record["book_id"])
+    world.client.patch(
+        f"/api/v1/repos/{world.repos['ann']}", headers=world.h("ann"), json={"auto_approve": False}
+    )
+    started = world.client.post(
+        "/api/v1/ingest",
+        headers=world.h("ann"),
+        json={
+            "repo_id": world.repos["ann"],
+            "name": "x",
+            "files": [{"path": "x.epub", "size": len(EPUB)}],
+        },
+    ).json()
+    item = started["id"]
+    world.client.put(
+        f"/api/v1/ingest/{item}/files/0",
+        params={"offset": 0},
+        content=EPUB,
+        headers={**world.h("ann"), "Content-Type": "application/octet-stream"},
+    )
+    world.client.post(f"/api/v1/ingest/{item}/complete", headers=world.h("ann"))
+    world.wait_item(item, "needs_review")
+
+    async def point_elsewhere() -> None:
+        engine = make_engine(world.settings.resolved_database_url())
+        try:
+            async with make_sessionmaker(engine)() as session:
+                await session.execute(
+                    update(IngestItem)
+                    .where(IngestItem.id == uuid_.UUID(item))
+                    .values(book_id=admins_book, status="needs_review")
+                )
+                await session.commit()
+        finally:
+            await engine.dispose()
+
+    asyncio.run(point_elsewhere())
+    world.client.post(f"/api/v1/ingest/{item}/approve", headers=world.h("ann"), json={})
+    failed = world.wait_item(item, "failed", "done")
+    assert failed["status"] == "failed" and "another repo" in failed["error"]
+    book = world.client.get(f"/api/v1/books/{admins_book}", headers=world.h("admin")).json()
+    assert len(book["files"]) == 3
+
+
+def test_a_retried_old_import_cannot_run_beside_another(world: World) -> None:
+    connection = world.create().json()["id"]
+    with respx.mock(assert_all_called=False) as router:
+        router.get(f"{ABS}/api/me").respond(500)
+        router.get(f"{ABS}/status").respond(500)
+        old = world.sync(connection)
+    assert old["status"] == "failed"
+    worker = world.client.app.state.worker  # type: ignore[attr-defined]
+    worker.slots = 0
+    started = world.client.post(f"/api/v1/imports/{connection}/sync", headers=world.h("ann"))
+    assert started.status_code == 202
+    retried = world.client.post(f"/api/v1/jobs/{old['id']}/retry", headers=world.h("ann"))
+    assert retried.status_code == 200, retried.text
+    # The retried job counts as running for the guards too.
+    world.client.post(f"/api/v1/jobs/{started.json()['job']['id']}/cancel", headers=world.h("ann"))
+    assert (
+        world.client.delete(f"/api/v1/imports/{connection}", headers=world.h("ann")).status_code
+        == 409
+    )
+    assert (
+        world.client.post(f"/api/v1/imports/{connection}/sync", headers=world.h("ann")).status_code
+        == 409
+    )
+    with respx.mock(assert_all_called=False) as router:
+        mock_abs(router)
+        worker.slots = 2
+        first = world.wait_job(started.json()["job"]["id"])
+        second = world.wait_job(old["id"])
+    assert first["status"] == "cancelled"
+    assert second["status"] in ("done", "failed")
+
+
+def test_a_retried_old_job_fails_while_another_is_queued(world: World) -> None:
+    connection = world.create().json()["id"]
+    with respx.mock(assert_all_called=False) as router:
+        router.get(f"{ABS}/api/me").respond(500)
+        router.get(f"{ABS}/status").respond(500)
+        old = world.sync(connection)
+    worker = world.client.app.state.worker  # type: ignore[attr-defined]
+    worker.slots = 0
+    started = world.client.post(f"/api/v1/imports/{connection}/sync", headers=world.h("ann"))
+    world.client.post(f"/api/v1/jobs/{old['id']}/retry", headers=world.h("ann"))
+    job = world.client.get(f"/api/v1/jobs/{old['id']}", headers=world.h("ann")).json()
+    # Run only the retried one first: it finds the new one queued and stops.
+    world.client.post(f"/api/v1/jobs/{started.json()['job']['id']}/pause", headers=world.h("ann"))
+    with respx.mock(assert_all_called=False) as router:
+        mock_abs(router)
+        worker.slots = 2
+        second = world.wait_job(old["id"])
+    assert job["status"] == "queued"
+    assert second["status"] == "failed" and "another import" in second["message"]
+
+
+def test_auto_approve_only_makes_approval_stricter(world: World) -> None:
+    world.client.patch(
+        f"/api/v1/repos/{world.repos['ann']}", headers=world.h("ann"), json={"auto_approve": False}
+    )
+    connection = world.create(config={"url": ABS, "auto_approve": True}).json()["id"]
+    with respx.mock(assert_all_called=False) as router:
+        mock_abs(router)
+        assert world.sync(connection)["status"] == "done"
+        (record,) = world.records(connection)
+        assert world.wait_item(record["item_id"], "needs_review")["status"] == "needs_review"
+    world.client.patch(
+        f"/api/v1/repos/{world.repos['admin']}",
+        headers=world.h("admin"),
+        json={"auto_approve": True},
+    )
+    strict = world.create(
+        "admin", repo_id=world.repos["admin"], config={"url": ABS, "auto_approve": False}
+    ).json()["id"]
+    with respx.mock(assert_all_called=False) as router:
+        mock_abs(router)
+        assert world.sync(strict, "admin")["status"] == "done"
+        (record,) = world.records(strict, "admin")
+        item = world.wait_item(record["item_id"], "needs_review", who="admin")
+    assert item["status"] == "needs_review"
+
+
+def test_folder_connections_stop_working_for_a_former_admin(world: World, roots: Path) -> None:
+    library = roots / "Calibre Library"
+    CalibreDb(library).close()
+    made = world.client.post(
+        "/api/v1/users",
+        headers=world.h("admin"),
+        json={"username": "root2", "password": PASSWORD, "is_admin": True},
+    )
+    assert made.status_code == 201, made.text
+    root2 = made.json()["id"]
+    if not made.json()["is_admin"]:
+        world.client.patch(
+            f"/api/v1/users/{root2}", headers=world.h("admin"), json={"is_admin": True}
+        )
+    world.tokens["root2"] = login(world.client, "root2", PASSWORD)
+    world.client.post(
+        f"/api/v1/storage/{world.location}/grants",
+        headers=world.h("admin"),
+        json={"user_id": root2},
+    )
+    repo = world.client.post(
+        "/api/v1/repos",
+        headers=world.h("root2"),
+        json={"name": "r2", "location_id": world.location},
+    ).json()["id"]
+    connection = world.client.post(
+        "/api/v1/imports",
+        headers=world.h("root2"),
+        json={
+            "name": "Calibre",
+            "kind": "calibre-library",
+            "repo_id": repo,
+            "config": {"path": str(library)},
+        },
+    )
+    assert connection.status_code == 201, connection.text
+    cid = connection.json()["id"]
+    world.client.patch(f"/api/v1/users/{root2}", headers=world.h("admin"), json={"is_admin": False})
+    tested = world.client.post(f"/api/v1/imports/{cid}/test", headers=world.h("root2")).json()
+    assert tested["ok"] is False and "administrators" in tested["error"]
+    preview = world.client.post(f"/api/v1/imports/{cid}/preview", headers=world.h("root2"))
+    assert preview.status_code == 502
+    job = world.sync(cid, "root2")
+    assert job["status"] == "failed" and "administrators" in job["message"]
+
+
+def test_preview_and_test_need_the_repo_still(world: World) -> None:
+    share = world.client.post(
+        f"/api/v1/repos/{world.repos['ann']}/shares",
+        headers=world.h("ann"),
+        json={"username": "bob", "permission": "manage"},
+    ).json()["id"]
+    connection = world.create("bob", repo_id=world.repos["ann"]).json()["id"]
+    world.client.patch(
+        f"/api/v1/repos/{world.repos['ann']}/shares/{share}",
+        headers=world.h("ann"),
+        json={"permission": "read"},
+    )
+    with respx.mock(assert_all_called=False) as router:
+        mock_abs(router)
+        preview = world.client.post(f"/api/v1/imports/{connection}/preview", headers=world.h("bob"))
+        tested = world.client.post(f"/api/v1/imports/{connection}/test", headers=world.h("bob"))
+    assert preview.status_code == 403
+    assert tested.status_code == 403
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [("http://127.0.0.1:9", "loopback"), ("http://169.254.169.254", "link-local")],
+)
+def test_imports_never_reach_the_server_itself(world: World, url: str, expected: str) -> None:
+    connection = world.create(config={"url": url}).json()["id"]
+    tested = world.client.post(f"/api/v1/imports/{connection}/test", headers=world.h("ann"))
+    assert tested.json()["ok"] is False
+    assert expected in tested.json()["error"], tested.json()
+
+
+def test_admins_can_refuse_private_networks_for_imports(
+    tmp_path: Path, database_url: str, roots: Path
+) -> None:
+    settings = Settings(  # type: ignore[call-arg]
+        data_dir=tmp_path / "data",
+        database_url=database_url,
+        job_poll_seconds=0.05,
+        import_roots=[roots],
+        import_allow_private=False,
+        _env_file=None,
+    )
+    with TestClient(create_app(settings)) as client:
+        world = World(client, settings)
+        connection = world.create(config={"url": "http://192.168.1.20:13378"}).json()["id"]
+        tested = client.post(f"/api/v1/imports/{connection}/test", headers=world.h("ann"))
+    assert tested.json()["ok"] is False
+    assert "private network" in tested.json()["error"], tested.json()

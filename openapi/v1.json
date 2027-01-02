@@ -2754,8 +2754,15 @@
       "ImportConfigOut": {
         "properties": {
           "auto_approve": {
-            "title": "Auto Approve",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Approve"
           },
           "import_progress": {
             "title": "Import Progress",

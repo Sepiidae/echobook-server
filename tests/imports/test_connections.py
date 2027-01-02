@@ -169,3 +169,31 @@ def test_assets_fingerprint_and_names() -> None:
     cover = Asset(AssetKind.COVER, "c", media_type="image/png")
     same = [Asset(AssetKind.EBOOK, "../x.epub"), Asset(AssetKind.EBOOK, "x.epub")]
     assert file_names(same, cover) == ["x.epub", "x (2).epub", "cover.png"]
+
+
+def test_downloads_check_for_a_cancel_between_chunks() -> None:
+    import asyncio
+
+    from echobook_server.imports import sync
+    from echobook_server.jobs import Cancelled
+
+    class Ctx:
+        checks = 0
+
+        async def checkpoint(self) -> None:
+            self.checks += 1
+            if self.checks == 2:
+                raise Cancelled()
+
+    ctx = Ctx()
+    written: list[bytes] = []
+    write = sync._writer(ctx, written.append)  # type: ignore[arg-type]
+    chunk = b"x" * (sync.CHECK_EVERY // 2)
+
+    async def go() -> None:
+        for _ in range(10):
+            await write(chunk)
+
+    with pytest.raises(Cancelled):
+        asyncio.run(go())
+    assert ctx.checks == 2 and len(written) == 4

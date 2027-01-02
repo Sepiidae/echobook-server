@@ -87,6 +87,10 @@ class Settings(BaseSettings):
     # library folder from (a Calibre library), as JSON: ECHOBOOK_IMPORT_ROOTS='["/srv/calibre"]'.
     # Empty: no folder imports, only imports over the network.
     import_roots: list[Path] = Field(default_factory=list)
+    # Whether imports may reach servers on private networks (10/8, 172.16/12, 192.168/16,
+    # 100.64/10, IPv6 ULA). On by default: the servers people import from usually run beside
+    # EchoBook. Loopback, link-local (cloud metadata) and the like are never reachable.
+    import_allow_private: bool = True
 
     def resolved_staging_dir(self) -> Path:
         return self.staging_dir or self.data_dir / "staging"

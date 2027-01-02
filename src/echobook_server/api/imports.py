@@ -70,7 +70,9 @@ class ImportConfig(BaseModel):
     path: str | None = Field(default=None, max_length=4096)  # calibre-library only
     username: str | None = Field(default=None, max_length=255)
     library_ids: list[str] | None = Field(default=None, max_length=100)  # None: all libraries
-    auto_approve: bool | None = None  # approve books without review (default true)
+    # null (default): the repo's approval rule decides. false: review every imported book.
+    # true behaves as null: a connection never approves what the repo's rule wouldn't.
+    auto_approve: bool | None = None
     import_progress: bool | None = None  # bring reading progress along (default true)
 
 
@@ -106,7 +108,7 @@ class ImportConfigOut(BaseModel):
     path: str | None = None
     username: str | None = None
     library_ids: list[str] | None = None
-    auto_approve: bool
+    auto_approve: bool | None
     import_progress: bool
 
 
@@ -227,7 +229,7 @@ def _out(row: ImportConnection, credentials: list[str]) -> ImportOut:
             path=config.get("path"),
             username=config.get("username"),
             library_ids=config.get("library_ids"),
-            auto_approve=bool(config.get("auto_approve", True)),
+            auto_approve=config.get("auto_approve"),
             import_progress=bool(config.get("import_progress", True)),
         ),
         credentials=credentials,

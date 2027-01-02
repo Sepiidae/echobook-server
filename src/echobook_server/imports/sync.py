@@ -20,8 +20,9 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import delete, select, update
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy import delete, or_, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import Settings
 from ..db import utcnow
@@ -33,6 +34,7 @@ from ..library.metadata import BookMetadata
 from ..metadata import Format
 from ..metadata.detect import detect
 from ..models import (
+    FINISHED,
     ImportConnection,
     ImportProgress,
     ImportRecord,
@@ -40,6 +42,7 @@ from ..models import (
     IngestItem,
     IngestSource,
     IngestStatus,
+    Job,
     Permission,
     Repo,
     User,
@@ -109,11 +112,12 @@ async def sync(ctx: JobContext) -> dict[str, Any]:
             await repos.access(session, owner, row.repo_id, Permission.MANAGE)
         except (Forbidden, NotFound):
             raise JobFailed("you no longer manage the repo this connection fills") from None
+    await _claim(ctx, connection_id)
     await ctx.plan(
         [("connect", "Connect"), ("books", "Import books"), ("progress", "Import progress")]
     )
     try:
-        async with service.opened(env.settings, env.box, row) as source:
+        async with service.opened(env.settings, env.box, row, user=owner) as source:
             info = await source.check()
             await ctx.run_task("connect", lambda task: _connected(info))
             books = await ctx.run_task(
@@ -141,6 +145,29 @@ async def sync(ctx: JobContext) -> dict[str, Any]:
             .execution_options(synchronize_session=False)
         )
     return {"books": books.get("counts", {}), "failed": books.get("failed", 0), **(progress or {})}
+
+
+async def _claim(ctx: JobContext, connection_id: uuid.UUID) -> None:
+    """Make this job the connection's one import, in one conditional UPDATE: only if no other
+    import of it is queued or running (an old job retried from the Queue included)."""
+    finished = select(Job.id).where(Job.status.in_(FINISHED))
+    async with ctx.owned() as session:
+        claimed = await session.execute(
+            update(ImportConnection)
+            .where(
+                ImportConnection.id == connection_id,
+                or_(
+                    ImportConnection.last_job_id.is_(None),
+                    ImportConnection.last_job_id == ctx.job_id,
+                    ImportConnection.last_job_id.in_(finished),
+                ),
+            )
+            .values(last_job_id=ctx.job_id)
+            .execution_options(synchronize_session=False)
+        )
+        won = ingest_service._rowcount(claimed) == 1
+    if not won:
+        raise JobFailed("another import from this connection is queued or running")
 
 
 async def _connected(info: SourceInfo) -> dict[str, Any]:
@@ -186,10 +213,15 @@ async def _books(
             await ctx.checkpoint()
             seen += 1
             newest = _later(newest, book.updated_at)
-            async with ctx.owned() as session:
-                verdict = await service.classify(session, row, book)
-                if verdict.status == "duplicate" and verdict.record is None:
-                    session.add(_record(row, book, "duplicate", verdict.book_id))
+            try:
+                async with ctx.owned() as session:
+                    verdict = await service.classify(session, row, book)
+                    if verdict.status == "duplicate" and verdict.record is None:
+                        session.add(_record(row, book, "duplicate", verdict.book_id))
+            except IntegrityError:
+                # The source listed this book twice (or it came in meanwhile): seen already.
+                counts["pending"] = counts.get("pending", 0) + 1
+                continue
             status = verdict.status
             if status in ("new", "changed"):
                 try:
@@ -246,6 +278,36 @@ async def _import_one(
     names = file_names(assets, cover)
     root = env.settings.resolved_staging_dir()
     hint = proposal(book)
+    try:
+        ids = await _start_item(ctx, env, row, owner, book, verdict, hint)
+    except IntegrityError:
+        raise _BookFailed("the source listed this book twice") from None
+    item_id, staging_path, record_id = ids
+    await asyncio.to_thread(staging.remove, root, staging_path)
+    try:
+        received = await _download_all(
+            ctx, env, row, item_id, staging_path, source, assets, cover, names
+        )
+        await _queue(ctx, row, book, item_id, record_id, received, assets)
+    except (ImportSourceError, ingest_service.NoRoom, Forbidden, OSError) as exc:
+        message = _failure(exc)
+        await _give_up(ctx, env, item_id, record_id, message)
+        if isinstance(exc, ingest_service.NoRoom | Forbidden):
+            raise JobFailed(message) from None
+        raise _BookFailed(message) from None
+
+
+async def _start_item(
+    ctx: JobContext,
+    env: Env,
+    row: ImportConnection,
+    owner: User,
+    book: Book,
+    verdict: service.Classified,
+    hint: BookMetadata,
+) -> tuple[uuid.UUID, str, uuid.UUID]:
+    """The ingest item the book's files go to (a new one, or the one a stopped run left), and
+    its record."""
     async with ctx.owned() as session:
         repo = await session.get(Repo, row.repo_id)
         assert repo is not None
@@ -279,19 +341,7 @@ async def _import_one(
         record.source_updated_at = _aware(book.updated_at)
         session.add(record)
         await session.flush()
-        item_id, staging_path, record_id = item.id, item.staging_path, record.id
-    await asyncio.to_thread(staging.remove, root, staging_path)
-    try:
-        received = await _download_all(
-            ctx.sessionmaker, env, row, item_id, staging_path, source, assets, cover, names
-        )
-        await _queue(ctx, row, book, item_id, record_id, received, assets)
-    except (ImportSourceError, ingest_service.NoRoom, Forbidden, OSError) as exc:
-        message = _failure(exc)
-        await _give_up(ctx, env, item_id, record_id, message)
-        if isinstance(exc, ingest_service.NoRoom | Forbidden):
-            raise JobFailed(message) from None
-        raise _BookFailed(message) from None
+        return item.id, item.staging_path, record.id
 
 
 def _failure(exc: Exception) -> str:
@@ -301,7 +351,7 @@ def _failure(exc: Exception) -> str:
 
 
 async def _download_all(
-    maker: async_sessionmaker[AsyncSession],
+    ctx: JobContext,
     env: Env,
     row: ImportConnection,
     item_id: uuid.UUID,
@@ -319,7 +369,7 @@ async def _download_all(
     position = 0
     everything = [*assets, *([cover] if cover else [])]
     for asset, name in zip(everything, names, strict=True):
-        async with maker() as session:
+        async with ctx.sessionmaker() as session:
             repo = await session.get(Repo, row.repo_id)
             assert repo is not None
             room = await ingest_service.room_left(session, repo, exclude=item_id)
@@ -335,7 +385,7 @@ async def _download_all(
         await asyncio.to_thread(path.parent.mkdir, parents=True, exist_ok=True)
         handle = await asyncio.to_thread(path.open, "wb")
         try:
-            write = _writer(handle.write)
+            write = _writer(ctx, handle.write)
             try:
                 done = await source.download(asset, write, max_bytes=cap)
             except ResponseTooLarge:
@@ -390,9 +440,20 @@ def _is_plain_zip(path: Path) -> bool:
     return zipfile.is_zipfile(path)
 
 
-def _writer(write: Callable[[bytes], Any]) -> Callable[[bytes], Any]:
+CHECK_EVERY = 8 * 1024 * 1024
+
+
+def _writer(ctx: JobContext, write: Callable[[bytes], Any]) -> Callable[[bytes], Any]:
+    """Write chunks to the staging file, stopping for a cancel or pause every few megabytes."""
+    since = 0
+
     async def out(chunk: bytes) -> None:
+        nonlocal since
         await asyncio.to_thread(write, chunk)
+        since += len(chunk)
+        if since >= CHECK_EVERY:
+            since = 0
+            await ctx.checkpoint()
 
     return out
 
@@ -554,12 +615,14 @@ async def _save_progress(
 async def refine(
     session: AsyncSession, item: IngestItem, found: BookMetadata
 ) -> tuple[BookMetadata, bool | None]:
-    """The source's metadata over what the files say, and the connection's approval rule."""
+    """The source's metadata over what the files say, and whether the connection asks for every
+    book to be reviewed (False) or leaves it to the repo's rule (None)."""
     record = await session.scalar(select(ImportRecord).where(ImportRecord.item_id == item.id))
     if record is None:
         return found, None
     connection = await session.get(ImportConnection, record.connection_id)
-    auto = bool(connection.config.get("auto_approve", True)) if connection else None
+    # A connection can only make approval stricter than the repo's rule, never skip it.
+    auto = False if connection and connection.config.get("auto_approve") is False else None
     if not record.metadata_hint:
         return found, auto
     try:

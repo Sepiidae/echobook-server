@@ -628,6 +628,12 @@ async def _place_book(
         assert repo is not None
         where = await library.place(session, env.box, repo)
     book_id = fresh.book_id
+    if book_id is not None:
+        async with env.maker() as session:
+            target = await session.get(Book, book_id)
+        if target is not None and target.repo_id != fresh.repo_id:
+            # Files only ever join a book of the item's own repo, whoever set book_id.
+            raise JobFailed("the book these files were going to is in another repo")
     if book_id is None:
         book_id = await _new_book(ctx, env, fresh, repo, where)
     await _reserve(ctx, env, item, files, book_id, where)

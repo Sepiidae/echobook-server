@@ -13,6 +13,7 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import Any
 
+from sqlalchemy import delete as sql_delete
 from sqlalchemy import func, select
 from sqlalchemy import update as sql_update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,6 +30,7 @@ from ..imports.models import Capability, ImportSourceError, MediaKind, SourceInf
 from ..imports.models import User as SourceUser
 from ..models import (
     ACTIVE,
+    FINISHED,
     Book,
     BookStatus,
     ImportConnection,
@@ -36,7 +38,6 @@ from ..models import (
     IngestItem,
     IngestStatus,
     Job,
-    JobStatus,
     Permission,
     Repo,
     User,
@@ -192,35 +193,57 @@ async def update(
     user_map: dict[str, str | None] | None = None,
 ) -> ImportConnection:
     """Change a connection. Settings given replace the saved ones key by key; a credential set to
-    null or "" is removed. The caller commits."""
+    null or "" is removed. The caller commits.
+
+    Credentials only ever go to the server they were given for: when the URL (or folder)
+    changes, every saved credential not given again in the same request is dropped, and the
+    ones given must satisfy the kind on their own.
+
+    Moving a connection to another repo needs MANAGE on both. It forgets what the connection
+    imported before (records, their progress, the re-sync cursor and the user mapping), so a
+    re-sync can only ever add to the new repo: it never touches the old repo's books."""
     row = await get(session, user, connection_id, lock=True)
     await _running_guard(session, row)
     kind = _kind(row.kind)
     if name is not None:
         row.name = _name(name)
-    if repo_id is not None and repo_id != row.repo_id:
+    moved = repo_id is not None and repo_id != row.repo_id
+    if moved:
+        assert repo_id is not None
+        await _managed_repo(session, user, row.repo_id)
         await _managed_repo(session, user, repo_id)
-        row.repo_id = repo_id
-    secrets = connections.unseal(box, row.secrets_sealed)
     merged = dict(row.config)
     if config is not None:
         merged.update(config)
-    if credentials is not None:
-        for key, value in credentials.items():
-            if value:
-                secrets[key] = value
-            else:
-                secrets.pop(key, None)
     try:
         clean = connections.clean_config(kind, merged, settings.import_roots, user.is_admin)
-        connections.check_secrets(kind, secrets, clean)
     except connections.SettingsError as exc:
         raise InvalidInput(str(exc)) from None
-    if clean.get("url") != row.config.get("url") and credentials is None and secrets:
-        # Credentials are only ever sent to the server they were given for.
-        raise InvalidInput("give the credentials again when you change the server URL")
+    relocated = clean.get("url") != row.config.get("url") or clean.get("path") != row.config.get(
+        "path"
+    )
+    secrets = {} if relocated else connections.unseal(box, row.secrets_sealed)
+    for key, value in (credentials or {}).items():
+        if value:
+            secrets[key] = value
+        else:
+            secrets.pop(key, None)
+    try:
+        connections.check_secrets(kind, secrets, clean)
+    except connections.SettingsError as exc:
+        if relocated:
+            raise InvalidInput(
+                f"give the credentials again when you change where the connection points: {exc}"
+            ) from None
+        raise InvalidInput(str(exc)) from None
     row.config = clean
     row.secrets_sealed = connections.seal(box, secrets)
+    if moved:
+        assert repo_id is not None
+        await session.execute(sql_delete(ImportRecord).where(ImportRecord.connection_id == row.id))
+        row.repo_id = repo_id
+        row.sync_cursor = None
+        row.user_map = {}
     if user_map is not None:
         row.user_map = await check_user_map(session, user, row.repo_id, user_map)
     row.updated_at = utcnow()
@@ -236,13 +259,26 @@ async def delete(session: AsyncSession, user: User, connection_id: uuid.UUID) ->
     await session.flush()
 
 
+async def active_jobs(
+    session: AsyncSession, connection_id: uuid.UUID, exclude: uuid.UUID | None = None
+) -> list[Job]:
+    """Import jobs for this connection that haven't finished: queued, running, paused, or an old
+    one someone retried from the Queue."""
+    rows = await session.scalars(
+        select(Job)
+        .where(Job.kind == SYNC, Job.status.not_in(FINISHED))
+        .execution_options(populate_existing=True)
+    )
+    return [
+        job
+        for job in rows.all()
+        if (job.params or {}).get("connection_id") == str(connection_id) and job.id != exclude
+    ]
+
+
 async def _running(session: AsyncSession, row: ImportConnection) -> Job | None:
-    if row.last_job_id is None:
-        return None
-    job = await session.get(Job, row.last_job_id, populate_existing=True)
-    if job is None or job.status in (JobStatus.DONE, JobStatus.FAILED, JobStatus.CANCELLED):
-        return None
-    return job
+    jobs_ = await active_jobs(session, row.id)
+    return jobs_[0] if jobs_ else None
 
 
 async def _running_guard(session: AsyncSession, row: ImportConnection) -> None:
@@ -255,10 +291,18 @@ async def _running_guard(session: AsyncSession, row: ImportConnection) -> None:
 
 @contextlib.asynccontextmanager
 async def opened(
-    settings: Settings, box: SecretBox, row: ImportConnection, http: CatalogHttp | None = None
+    settings: Settings,
+    box: SecretBox,
+    row: ImportConnection,
+    http: CatalogHttp | None = None,
+    *,
+    user: User,
 ) -> AsyncIterator[ImportSource]:
-    """The connection's source, open; raises SourceFailed if it can't be made."""
-    client = http or source_http()
+    """The connection's source, open for `user`; raises SourceFailed if it can't be made, or if
+    it reads a server folder and `user` is no longer an administrator."""
+    if _kind(row.kind).admin_only and not user.is_admin:
+        raise SourceFailed("only administrators can import from a folder on the server")
+    client = http or source_http(allow_private=settings.import_allow_private)
     try:
         try:
             source = connections.open_source(
@@ -282,10 +326,11 @@ async def test(
 ) -> tuple[ImportConnection, SourceInfo | None, str]:
     """Connect and sign in. Records the outcome on the connection. The caller commits."""
     row = await get(session, user, connection_id)
+    await _managed_repo(session, user, row.repo_id)
     info: SourceInfo | None = None
     error = ""
     try:
-        async with opened(settings, box, row) as source:
+        async with opened(settings, box, row, user=user) as source:
             info = await source.check()
     except SourceFailed as exc:
         error = str(exc)
@@ -345,7 +390,7 @@ async def classify(session: AsyncSession, row: ImportConnection, book: SourceBoo
     if record is None:
         return await _new_or_duplicate(session, row, book, assets)
     item = await refresh_record(session, record)
-    if item is not None and item.status in ACTIVE:
+    if item is not None and item.status in ACTIVE and item.repo_id == row.repo_id:
         if item.status == IngestStatus.UPLOADING:
             status = "changed" if record.book_id else "new"
             return Classified(status, record, record.book_id, assets, stale_item=item)
@@ -356,7 +401,12 @@ async def classify(session: AsyncSession, row: ImportConnection, book: SourceBoo
         return Classified("new", record, None, assets)
     if record.book_id is not None:
         book_row = await session.get(Book, record.book_id)
-        if book_row is not None and book_row.status != BookStatus.DELETING:
+        # Only a book of the connection's own repo: files never go to another repo's book.
+        if (
+            book_row is not None
+            and book_row.status != BookStatus.DELETING
+            and book_row.repo_id == row.repo_id
+        ):
             if record.status == "duplicate":
                 return Classified("duplicate", record, record.book_id)
             known = set(record.assets or [])
@@ -445,9 +495,10 @@ async def preview(
     """Connect and show what an import would do for the first `limit` books, without changing
     anything here."""
     row = await get(session, user, connection_id)
+    await _managed_repo(session, user, row.repo_id)
     wanted = set(row.config.get("library_ids") or [])
     try:
-        async with opened(settings, box, row) as source:
+        async with opened(settings, box, row, user=user) as source:
             info = await source.check()
             libraries = [lib async for lib in source.libraries()]
             users = (

@@ -59,7 +59,8 @@ class Secret:
 
 def source_http(**options: Any) -> CatalogHttp:
     """A `CatalogHttp` for a self-hosted server: no politeness gap between requests (it is the
-    admin's own server), shorter timeouts and fewer retries than for public catalogs."""
+    admin's own server), shorter timeouts and fewer retries than for public catalogs. Pass
+    `allow_private=False` to refuse private network addresses (see `netguard`)."""
     options.setdefault("min_interval", 0.0)
     options.setdefault("max_attempts", 3)
     options.setdefault("timeout", 30.0)
@@ -119,7 +120,7 @@ class SourceHttp:
         else:
             target = self.base_url + "/" + path.lstrip("/")
         try:
-            parsed = check_url(target, (self.host,))
+            parsed = check_url(target, (self.host,), exact=True)
         except CatalogUnsafeURL as exc:
             raise UnsafeURL(str(exc)) from None
         if parsed.host.lower() != self.host:
@@ -165,6 +166,7 @@ class SourceHttp:
                 allowed_hosts=(self.host,),
                 private_headers=tuple(self._headers),
                 timeout=timeout,
+                exact_hosts=True,
             ) as response:
                 if response.status_code not in ok:
                     raise _status_error(self.host, response.status_code)
@@ -254,6 +256,7 @@ class SourceHttp:
                 media_type_hint=media_type_hint,
                 headers=self._request_headers(None),
                 private_headers=tuple(self._headers),
+                exact_hosts=True,  # the source's own server; redirects don't leave it
             )
         except CatalogTooLarge as exc:
             raise ResponseTooLarge(str(exc)) from None
