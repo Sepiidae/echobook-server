@@ -110,6 +110,7 @@ class SessionOut(BaseModel):
     device_name: str
     last_refreshed_at: datetime
     expires_at: datetime
+    current: bool  # true for the session the request's access token belongs to
 
 
 class OrgOut(BaseModel):

@@ -9,7 +9,16 @@ from sqlalchemy.exc import IntegrityError
 from ..models import User
 from ..security.crypto import SecretBox
 from ..services import auth
-from .deps import Box, CurrentUser, Issuer, Session, http_error, unauthorized, user_out
+from .deps import (
+    AccessClaims,
+    Box,
+    CurrentUser,
+    Issuer,
+    Session,
+    http_error,
+    unauthorized,
+    user_out,
+)
 from .schemas import (
     CodeRequest,
     PasswordChange,
@@ -145,14 +154,18 @@ async def regenerate_recovery_codes(
 
 
 @router.get("/sessions")
-async def list_sessions(user: CurrentUser, session: Session) -> list[SessionOut]:
-    """Devices that are signed in."""
+async def list_sessions(
+    user: CurrentUser, claims: AccessClaims, session: Session
+) -> list[SessionOut]:
+    """Devices that are signed in. `current` marks the one making this request."""
+    current = claims.extra.get(auth.SESSION_CLAIM)
     return [
         SessionOut(
             id=row.family_id,
             device_name=row.device_name,
             last_refreshed_at=row.created_at,
             expires_at=row.expires_at,
+            current=str(row.family_id) == current,
         )
         for row in await auth.active_sessions(session, user.id)
     ]

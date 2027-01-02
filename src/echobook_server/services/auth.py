@@ -359,6 +359,8 @@ async def checked_user(session: AsyncSession, user_id: uuid.UUID) -> User:
 
 # -- sessions ----------------------------------------------------------------------------------
 
+SESSION_CLAIM = "sid"  # access tokens carry their session (refresh-token family) id under `ext`
+
 
 def _hash_token(raw: str) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()
@@ -385,7 +387,7 @@ async def issue_session(
     family = uuid7()
     raw, row = _new_refresh(user.id, family, device_name)
     session.add(row)
-    access, ttl = issuer.issue(user.id, "access")
+    access, ttl = issuer.issue(user.id, "access", {SESSION_CLAIM: str(family)})
     return TokenPair(access, raw, ttl, family)
 
 
@@ -422,7 +424,7 @@ async def rotate_refresh(session: AsyncSession, issuer: TokenIssuer, raw: str) -
         raise InvalidRefreshToken()
     new_raw, new_row = _new_refresh(user.id, row.family_id, row.device_name)
     session.add(new_row)
-    access, ttl = issuer.issue(user.id, "access")
+    access, ttl = issuer.issue(user.id, "access", {SESSION_CLAIM: str(row.family_id)})
     return TokenPair(access, new_raw, ttl, row.family_id)
 
 

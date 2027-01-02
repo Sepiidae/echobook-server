@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from ..db import utcnow
 from ..models import User
 from ..security.crypto import SecretBox
-from ..security.tokens import InvalidToken, TokenIssuer
+from ..security.tokens import Claims, InvalidToken, TokenIssuer
 from ..services import auth
 from .schemas import UserOut
 
@@ -53,17 +53,19 @@ def unauthorized(detail: str = "sign in first") -> HTTPException:
     )
 
 
-async def current_user(
-    session: Session,
+async def access_claims(
     issuer: Issuer,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
-) -> User:
+) -> Claims:
     if credentials is None:
         raise unauthorized()
     try:
-        claims = issuer.verify(credentials.credentials, "access")
+        return issuer.verify(credentials.credentials, "access")
     except InvalidToken:
         raise unauthorized("your sign-in has expired") from None
+
+
+async def current_user(session: Session, claims: Annotated[Claims, Depends(access_claims)]) -> User:
     user = await session.get(User, claims.user_id)
     if user is None or not user.is_active:
         raise unauthorized()
@@ -77,6 +79,7 @@ async def admin_user(user: Annotated[User, Depends(current_user)]) -> User:
 
 
 CurrentUser = Annotated[User, Depends(current_user)]
+AccessClaims = Annotated[Claims, Depends(access_claims)]
 AdminUser = Annotated[User, Depends(admin_user)]
 
 
