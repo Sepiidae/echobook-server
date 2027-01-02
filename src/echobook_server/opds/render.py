@@ -15,6 +15,7 @@ from .feed import (
     ATOM_NAVIGATION,
     IMAGE,
     OPDS2,
+    PSE_NS,
     THUMBNAIL,
     Feed,
     FeedKind,
@@ -34,6 +35,7 @@ for _prefix, _uri in (
     ("opds", OPDS_NS),
     ("opensearch", OPENSEARCH_NS),
     ("thr", THREAD_NS),
+    ("pse", PSE_NS),
 ):
     register_namespace(_prefix, _uri)
 
@@ -76,6 +78,8 @@ def _link(parent: Element, link: Link) -> Element:
         attrs["title"] = link.title
     if link.length is not None:
         attrs["length"] = str(link.length)
+    if link.pse_count is not None:
+        attrs[f"{{{PSE_NS}}}count"] = str(link.pse_count)
     return SubElement(parent, _a("link"), _attrs(attrs))
 
 

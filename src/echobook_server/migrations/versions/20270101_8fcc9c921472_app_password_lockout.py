@@ -1,7 +1,7 @@
 """App passwords get their own failed-attempt count and lock on user_account.
 
 Revision ID: 8fcc9c921472
-Revises: 5182ad8aa5e7
+Revises: 17becee38511
 Create Date: 2027-01-01 20:06:25.253500
 """
 
@@ -13,7 +13,7 @@ from alembic import op
 import echobook_server.db
 
 revision: str = "8fcc9c921472"
-down_revision: str | None = "5182ad8aa5e7"
+down_revision: str | None = "17becee38511"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -624,3 +624,47 @@ def test_opensearch_follows_the_request_and_is_never_cached_shared(world: World)
         secure = world.client.get(f"https://testserver{url}", headers=creds)
         template = _one(SafeET.fromstring(secure.content), f"{OS}Url").get("template") or ""
         assert template.startswith("https://testserver/opds/")
+
+
+PSE = "http://vaemendis.net/opds-pse/stream"
+PSE_COUNT = "{http://vaemendis.net/opds-pse/ns}count"
+
+
+def test_comics_stream_page_by_page(world: World) -> None:
+    comic = world.add_book([("c.cbz", b.cbz())])
+    epub = world.add_book([("a.epub", b.epub3())])
+    enable(world)
+    creds = reader(world, "ann")
+    root = feed(world, creds, f"/opds/repos/{world.repo}/books", "acquisition")
+    entries_by_id = {e.findtext(f"{A}id"): e for e in root.findall(f"{A}entry")}
+    entry = entries_by_id[f"urn:uuid:{comic}"]
+    stream = next(x for x in entry.findall(f"{A}link") if x.get("rel") == PSE)
+    assert stream.get("type") == "image/jpeg"
+    assert stream.get(PSE_COUNT) == "3"
+    template = stream.get("href") or ""
+    assert template.endswith("/pages/{pageNumber}?width={maxWidth}")
+    # Only comics stream, and OPDS 2.0 (which has no PSE) leaves it out.
+    epub_rels = {x.get("rel") for x in entries_by_id[f"urn:uuid:{epub}"].findall(f"{A}link")}
+    assert PSE not in epub_rels
+    doc = world.client.get(f"/opds/v2/books/{comic}", headers=creds).json()
+    assert all(link["rel"] != PSE for link in doc["links"])
+
+    def page(n: int, **headers: str) -> Any:
+        url = template.replace("{pageNumber}", str(n)).replace("{maxWidth}", "800")
+        return world.client.get(url, headers={**creds, **headers})
+
+    # Natural order, from 0: page1, page2, page10.
+    first = page(0)
+    assert first.status_code == 200, first.text
+    assert first.headers["content-type"] == "image/jpeg"
+    assert first.content.endswith(b"1")
+    assert page(1).content.endswith(b"2") and page(2).content.endswith(b"10")
+    assert page(3).status_code == 404
+    part = page(2, Range="bytes=0-3")
+    assert part.status_code == 206 and part.content == page(2).content[:4]
+    assert page(0, **{"If-None-Match": first.headers["etag"]}).status_code == 304
+
+    (epub_file,) = world.book(epub)["files"]
+    not_comic = f"/opds/books/{epub}/files/{epub_file['id']}/pages/0"
+    assert world.client.get(not_comic, headers=creds).status_code == 404
+    assert page(0, Authorization=reader(world, "cat")["Authorization"]).status_code == 404

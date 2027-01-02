@@ -14,6 +14,9 @@ ACQUISITION = "http://opds-spec.org/acquisition"
 IMAGE = "http://opds-spec.org/image"
 THUMBNAIL = "http://opds-spec.org/image/thumbnail"
 SORT_NEW = "http://opds-spec.org/sort/new"
+# OPDS Page Streaming Extension 1.2: comic pages one by one, for apps that don't download CBZs.
+PSE_STREAM = "http://vaemendis.net/opds-pse/stream"
+PSE_NS = "http://vaemendis.net/opds-pse/ns"
 
 FeedKind = Literal["navigation", "acquisition"]
 
@@ -25,6 +28,7 @@ class Link:
     type: str
     title: str | None = None
     length: int | None = None  # bytes, for acquisitions
+    pse_count: int | None = None  # pages, for an OPDS-PSE stream link
 
 
 @dataclass(frozen=True)

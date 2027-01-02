@@ -21,11 +21,13 @@ from datetime import datetime
 from typing import Annotated, Any
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from ..db import utcnow
+from ..library import entries
+from ..metadata.model import Format
 from ..models import Author, Book, BookFile, BookStatus, Cover, CoverKind, Series, User
 from ..opds import (
     ACQUISITION,
@@ -45,7 +47,7 @@ from ..opds import (
     opensearch,
     publication_json,
 )
-from ..opds.feed import ATOM_ENTRY, IMAGE, SORT_NEW, THUMBNAIL, FeedKind
+from ..opds.feed import ATOM_ENTRY, IMAGE, PSE_STREAM, SORT_NEW, THUMBNAIL, FeedKind
 from ..security.tokens import InvalidToken
 from ..services import auth, library, repos
 from ..services import opds as service
@@ -235,6 +237,17 @@ async def _publications(session: Session, urls: Urls, books: list[Book]) -> list
                         f.size,
                     )
                     for f in files[book.id]
+                ]
+                + [
+                    Link(
+                        urls.file(book.id, f.id) + "/pages/{pageNumber}?width={maxWidth}",
+                        PSE_STREAM,
+                        "image/jpeg",
+                        f.name if len(files[book.id]) > 1 else None,
+                        pse_count=f.page_count,
+                    )
+                    for f in files[book.id]
+                    if f.format == Format.CBZ and f.page_count
                 ],
                 cover=Link(urls.cover(book.id, CoverKind.ORIGINAL), IMAGE, original.media_type)
                 if original
@@ -363,6 +376,55 @@ async def cover(
         cache="private, max-age=86400",
         body=body,
     )
+
+
+@router.get("/opds/books/{book_id}/files/{file_id}/pages/{page}", response_class=Response)
+async def comic_page(
+    book_id: uuid.UUID,
+    file_id: uuid.UUID,
+    page: Annotated[int, Path(ge=0, le=100_000)],
+    request: Request,
+    user: Reader,
+    session: Session,
+    box: Box,
+    width: Annotated[int | None, Query(ge=1)] = None,  # PSE's {maxWidth}: pages aren't resized
+) -> Response:
+    """OPDS-PSE: page `page` (from 0) of a CBZ, in the order the library API's pages list gives.
+    Served like the library API's entries (Range, ETag, the entry's own type)."""
+    async with service_errors(session):
+        book, acc = await library.book_access(session, user, book_id)
+        row = await session.scalar(
+            select(BookFile).where(BookFile.id == file_id, BookFile.book_id == book.id)
+        )
+        if row is None or row.format != Format.CBZ:
+            raise NotFound()
+        where = await library.place(session, box, acc.repo)
+    full = where.full(row.path)
+    try:
+        found = await entries.pages(where.op, full)
+        if page >= len(found):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "no such page")
+        entry = await entries.locate(where.op, full, found[page].path, False)
+    except (entries.EntryMissing, entries.BadPath):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such page") from None
+    except entries.Unreadable as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
+
+    def body(start: int, length: int) -> Any:
+        return entries.stream(where.op, full, entry, start, length)
+
+    response = serve(
+        request,
+        size=entry.size,
+        etag=entry.etag(row.sha256),
+        media_type=entry.media_type,
+        filename=entry.name,
+        cache="private, max-age=3600",
+        body=body,
+    )
+    response.headers["Content-Type"] = entry.media_type
+    response.headers["Content-Security-Policy"] = entry.csp
+    return response
 
 
 # -- feeds -------------------------------------------------------------------------------------
